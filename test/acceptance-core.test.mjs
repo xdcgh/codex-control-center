@@ -199,13 +199,14 @@ test('owner anchor and single-writer lock remain stable when LOCALAPPDATA change
     process.env.LOCALAPPDATA = path.join(profile, 'appdata-one');
     process.env.TEMP = path.join(profile, 'temp-one');
     const first = resolveOwnerAnchor({ create: true });
-    assert.equal(path.resolve(first), path.resolve(profile, '.codex-control-center', 'owner'));
+    // macOS may spell the same temporary directory through /var or /private/var.
+    assert.equal(fs.realpathSync(first), fs.realpathSync(path.join(profile, '.codex-control-center', 'owner')));
     release = acquireLock(first);
 
     process.env.LOCALAPPDATA = path.join(profile, 'appdata-two');
     process.env.TEMP = path.join(profile, 'temp-two');
     const second = resolveOwnerAnchor({ create: false });
-    assert.equal(path.resolve(second), path.resolve(first));
+    assert.equal(fs.realpathSync(second), fs.realpathSync(first));
     assert.throws(() => acquireLock(second), /watchdog-already-running/);
     assert.equal(fs.existsSync(path.join(profile, '.codex', 'owner')), false);
 

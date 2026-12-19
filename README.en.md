@@ -25,6 +25,8 @@
 
 </div>
 
+**macOS port:** [Read-only Apple Silicon diagnostics](docs/macos.md) are available from source. Original-thread continuation is not verified. No Mac installer is available yet.
+
 ## The actual app
 
 ![Installed English dashboard with task identities hidden in privacy mode](docs/screenshots/dashboard-en.png)

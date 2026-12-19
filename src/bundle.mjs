@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 const LEGACY = Object.freeze({
+  platform: 'win32',
   appVersion: '26.930.61225',
   cliVersion: '0.160.1',
   protocolHash: '5759fc581485ffbae068afedbdfd7067d8500bbe0272793458a13ac0d333b330',
@@ -16,6 +17,7 @@ const LEGACY = Object.freeze({
 // Exact installed bundle hashes, generated CLI schemas and read-only required
 // method probes verified together. Unknown releases remain mutation-disabled.
 export const SUPPORTED = Object.freeze({
+  platform: 'win32',
   appVersion: '26.1002.52244', cliVersion: '0.162.0-alpha.2',
   protocolName: 'src-BPM2XJL0.js',
   protocolHash: '0f43ea10acf2852395ba10a8a24838bc5646b8543197e8eeadd1e4fadea4c7b1',
@@ -52,8 +54,12 @@ export function inspectBundle(asarPath) {
     const hash = (value) => createHash('sha256').update(value).digest('hex');
     const protocolHash = protocolName && build[protocolName] ? hash(read(`.vite/build/${protocolName}`)) : null;
     const bootstrapHash = bootstrapName ? hash(read(`.vite/build/${bootstrapName}`)) : null;
+    // Electron may ship the same JS on multiple operating systems. Matching
+    // those bytes alone cannot certify a different native transport.
+    const verified = !!release && release.platform === process.platform &&
+      protocolHash === release.protocolHash && bootstrapHash === release.bootstrapHash;
     return { appVersion: app.version, protocolHash, bootstrapHash,
-      compatible: !!release && protocolHash === release.protocolHash && bootstrapHash === release.bootstrapHash,
+      compatible: verified, protocolVersion: verified ? { ...release.versions } : null,
       supportedCliVersion: release?.cliVersion ?? null,
       resourcesPath: path.dirname(asarPath) };
   } finally { fs.closeSync(fd); }

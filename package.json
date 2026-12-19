@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs",
     "doctor": "node --disable-warning=ExperimentalWarning src/core-cli.mjs doctor",
+    "doctor:mac": "node scripts/doctor-macos.mjs",
     "status": "node --disable-warning=ExperimentalWarning src/core-cli.mjs status",
     "legacy:doctor": "node --disable-warning=ExperimentalWarning src/cli.mjs doctor",
     "legacy:status": "node --disable-warning=ExperimentalWarning src/cli.mjs status",

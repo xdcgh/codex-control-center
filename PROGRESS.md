@@ -1,5 +1,13 @@
 # Progress
 
+## macOS compatibility checkpoint — 2026-12-19
+
+Apple Silicon discovery and read-only checks are working. Original-owner
+continuation is **blocked**, not a completed port. See [macOS evidence and
+next gate](docs/macos.md). The Windows release below is unchanged.
+
+## Windows preview
+
 Updated: 2026-10-11 (Asia/Shanghai). Current installed/package checkpoint is `704b256`. The installed app has 598 English/Simplified Chinese keys; full Windows Node validation passed **199/199 with zero skips**. Strict installer/portable comparisons, publication scans, cold-state preservation and single-owner handover passed. Root visually reviewed About, Diagnostics, account activity, Goal counters and ToolActivity in both locales. The `auto` language preference, privacy, widget and notification settings were verified restored and persisted across GUI-only exit/relaunch while the same Core/helper owner remained. The user accepts the uncompleted natural Goal and unobserved foreground toast as evidence limits for this preview, not as passes or release gates. Physical Windows reboot remains deferred to the next version.
 
 ## Evidence

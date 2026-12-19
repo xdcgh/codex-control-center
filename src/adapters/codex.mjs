@@ -3,7 +3,7 @@ import path from 'node:path';
 import { AccountClient } from '../rpc.mjs';
 import { normalizeAccountUsage, unavailableAccountUsage, validateAccountUsageParams } from '../observability/account-usage.mjs';
 import { DesktopClient } from '../ipc.mjs';
-import { inspectBundle, SUPPORTED } from '../bundle.mjs';
+import { inspectBundle } from '../bundle.mjs';
 import { listRootThreads, isRootThreadEligible } from '../catalog.mjs';
 import { verifyCurrentDesktop, openExistingThread } from '../desktop-host.mjs';
 import { readJson } from '../store.mjs';
@@ -65,10 +65,10 @@ export class CompatibilityProbe {
     try {
       const result = spawnSync(this.config.codexBin, ['--version'], { windowsHide: true, encoding: 'utf8', timeout: 5000 });
       if (result.status === 0) cliVersion = result.stdout.trim().replace(/^codex-cli /, '');
-      if (cliVersion !== (bundle?.supportedCliVersion ?? SUPPORTED.cliVersion)) issues.push('cli-version-unverified');
+      if (!bundle?.supportedCliVersion || cliVersion !== bundle.supportedCliVersion) issues.push('cli-version-unverified');
     } catch { issues.push('cli-version-unavailable'); }
     return { verified: issues.length === 0, safeMode: issues.length !== 0, cliVersion, desktopVersion: bundle?.appVersion ?? null,
-      protocolVersion: { ...SUPPORTED.versions }, protocolHash: bundle?.protocolHash ?? null, issues,
+      protocolVersion: bundle?.protocolVersion ?? {}, protocolHash: bundle?.protocolHash ?? null, issues,
       status: issues.length ? 'Compatibility not verified' : 'verified', checkedAt: Date.now() };
   }
 }

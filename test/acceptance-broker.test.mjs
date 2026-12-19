@@ -9,6 +9,9 @@ import { startBroker, MAX_MESSAGE_BYTES, MAX_CLIENTS } from '../src/core/broker.
 import { assertOwnerHandover } from '../src/adapters/codex.mjs';
 import { acquireLock } from '../src/store.mjs';
 
+// Darwin's default TMPDIR can exceed Unix socket limits; keep synthetic fixtures short.
+const fixtureTmpdir = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
+
 function connect(pipe) {
   const socket = net.createConnection(pipe);
   socket.on('error', () => {});
@@ -43,7 +46,7 @@ function rpcClient(pipe) {
   };
 }
 async function withBroker(action, { timeoutMs = 3000, nativeBin } = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ccc-broker-acceptance-'));
+  const base = fs.mkdtempSync(path.join(fixtureTmpdir, 'ccc-broker-acceptance-'));
   const stateDirectory = path.join(base, 'new-state');
   let calls = 0;
   const routed = [];
@@ -194,7 +197,7 @@ test('broker directory and descriptor are limited to current SID and SYSTEM on W
 });
 
 test('fresh installs still require one owner lock and a clean legacy probe; migrated installs require handover', async t => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ccc-owner-acceptance-'));
+  const base = fs.mkdtempSync(path.join(fixtureTmpdir, 'ccc-owner-acceptance-'));
   const oldLocalAppData = process.env.LOCALAPPDATA;
   const localAppData = path.join(base, 'local-app-data');
   const stateDirectory = path.join(base, 'new-state');

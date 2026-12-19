@@ -29,12 +29,13 @@ export class FrameReader {
 }
 
 export class DesktopClient extends EventEmitter {
-  constructor({ pipe = '\\\\.\\pipe\\codex-ipc', timeoutMs = 10000 } = {}) {
+  constructor({ pipe = process.platform === 'win32' ? '\\\\.\\pipe\\codex-ipc' : null, timeoutMs = 10000 } = {}) {
     super(); this.pipe = pipe; this.timeoutMs = timeoutMs; this.clientId = 'initializing-client';
     this.pending = new Map(); this.following = new Map(); this.generations = new Map(); this.socket = null;
   }
   async connect() {
     if (this.socket) return;
+    if (!this.pipe) throw new Error('desktop-transport-unverified');
     const socket = net.createConnection(this.pipe); this.socket = socket;
     const reader = new FrameReader((message) => this.receive(message));
     socket.on('data', (bytes) => { try { reader.push(bytes); } catch { socket.destroy(); this.rejectAll('ipc-protocol-error'); } });

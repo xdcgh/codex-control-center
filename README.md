@@ -25,6 +25,8 @@
 
 </div>
 
+**macOS 适配进度：** 已提供 [Apple Silicon 只读连接诊断](docs/macos.md)。原会话续跑尚未验证，当前没有 Mac 安装包。
+
 ## 实际界面
 
 ![已安装的中文概览，隐私模式已隐藏任务身份](docs/screenshots/dashboard-zh-CN.png)
