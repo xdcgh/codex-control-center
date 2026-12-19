@@ -34,6 +34,7 @@ export async function prepareMacos({root=path.resolve(path.dirname(fileURLToPath
  license=path.join(temp,prefix,'LICENSE');
  fs.mkdirSync(output,{recursive:true});
  fs.writeFileSync(path.join(output,'node-SHASUMS256.txt'),sums);
+ fs.copyFileSync(file,path.join(output,name));
  }
  const info=JSON.parse(execFileSync(binary,['-p','JSON.stringify({platform:process.platform,arch:process.arch,version:process.version})'],{encoding:'utf8'}));
  if(info.platform!=='darwin'||info.arch!=='arm64'||info.version!==version)throw Error('macos-node-runtime-incompatible');

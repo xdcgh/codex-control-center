@@ -55,7 +55,9 @@ jobs:
           test ! -e "$output"
           node scripts/package-macos-local.mjs "$app" "$output"
           (cd "$output" && shasum -a 256 -c SHASUMS256.txt)
-          node scripts/verify-macos-internal.mjs "$output" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/verify-macos-internal.mjs "$output" > "$RUNNER_TEMP/mac-path-audit.json"
+          node -e 'const report = require(process.argv[1]); if (!report.vendorAudit?.exactOfficialSignedBytes || !report.finalPathReview?.passed || report.readyForPublicRelease !== false) process.exit(1)' "$RUNNER_TEMP/mac-path-audit.json"
+          cat "$RUNNER_TEMP/mac-path-audit.json" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' 'INTERNAL candidate checks passed. No artifact uploaded; no release created.' >> "$GITHUB_STEP_SUMMARY"
           printf '\n```text\n' >> "$GITHUB_STEP_SUMMARY"
           cat "$output/SHASUMS256.txt" >> "$GITHUB_STEP_SUMMARY"

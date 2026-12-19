@@ -45,3 +45,16 @@ The locked normal dependency graph was refreshed with `cargo tree --target aarch
 For these additions, declared license expressions were read from the resolved crate `Cargo.toml` files. Complete root-level license/notice files were taken from the resolved crate sources where present. The objc2 repository packages (including block2 and dispatch2) and `mac-notification-sys` do not contain root-level license text files in their crate archives. Their supplement entries identify the exact upstream commits and package paths recorded by `.cargo_vcs_info.json`, link the actual upstream license files fetched at those commits, and include the complete distinct texts. The objc2 repository uses `LICENSE.md`; this combined upstream text is retained rather than substituting a generic MIT text. Identical texts are included once, with package-level references and text SHA-256 values. All 28 additions have license text coverage; no missing-text gap remains in this supplement. This records source evidence and does not make a legal compliance determination.
 
 The Apple Silicon candidate must retain these notices and the full Node.js v24.21.0 bundled-component license alongside its darwin-arm64 sidecar. The earlier Windows executable checksum is not an Apple Silicon checksum; verify the Mac sidecar against its platform-specific packaging manifest. This supplement does not authorize public distribution, signing, or notarization; the current candidate remains INTERNAL-only.
+
+## macOS Node vendor path review
+
+The pinned [official Node.js 24.21.0 archive checksums](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt) identify the darwin-arm64 archive. The path scanner also verifies the digests embedded in the audit code; the file name or a supplied checksum list alone grants no exception.
+
+- Archive SHA-256: `bed7eea5325e1108f32ce5228ddd6a5f0f08a499ee42aa7442aea583702f6057`.
+- Unmodified extracted Node SHA-256: `e4b5a3af0e05c75de2eae013904145f40fe7fc2a6e6f17510128bf45cca4e79b`.
+
+Run `npm run publication:check -- --mac-vendor-review "/absolute/directory/Codex Control Center.app"` after preparing the pinned sidecar. The offline archive is selected by `CCC_NODE_ARCHIVE` or the verified archive cached in `.packaged`. Missing evidence fails closed.
+
+The strict raw report is preserved. Only the single ASCII Unix-profile finding category on the exact app runtime can qualify for separate treatment. The verifier checks the application and runtime signatures, independently extracts the pinned archive, re-signs a reference copy using the same ad-hoc process, and compares every byte with the packaged runtime. Other files, links, additional rule categories and local build roots fail review. The generic scanner and Windows policy are unchanged. A future Developer ID build needs its own verifiable provenance; this ad-hoc check does not implicitly cover it.
+
+Local checks passed for the prior read-only build and the queue-enabled candidate. A replacement executable and an extra private path in a neighboring file were both rejected in separately signed test copies. The final path review is not a release approval.
