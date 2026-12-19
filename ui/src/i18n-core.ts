@@ -1,5 +1,15 @@
 /** English text is the stable catalog key; protocol IDs never pass through translation implicitly. */
 export const catalog = {
+  "Read-only local metadata, not live session status. No manual session actions are available here.": "仅显示本地只读元数据，不代表实时会话状态。此处不提供手动会话操作。",
+  "Mac queue · verified build": "Mac 队列 · 版本已验证",
+  "Off when the background service starts. Disabling stops new submissions, not messages already queued.": "每次启动后台服务时默认关闭。关闭后不再提交新请求，已入队的消息仍可能执行。",
+  "macOS automatic recovery": "macOS 自动恢复",
+  "Only local root tasks already owned by Desktop and observed after enabling are eligible. Recovery requires restored quota and no pause, pending approval or queued request. Enqueue acknowledgement is not confirmation that the original session continued.": "仅适用于开启后观测到、且原桌面已持有的本地主任务。需额度恢复，且无暂停、待审批或排队请求。队列接收确认不代表原会话已继续。",
+  "Session records remain metadata, not live task status. Manual forced recovery is unavailable.": "会话记录仍仅为元数据，不代表实时任务状态。不提供手动强制恢复。",
+  "Tracked tasks": "跟踪任务",
+  "Pending confirmation": "待确认",
+  "Confirmed continuation": "确认续跑",
+  "Needs review": "待复核",
   "Recent session records": "最近会话记录",
   "Read-only local metadata, not live session status. Recovery and session changes are unavailable.": "仅显示本地只读元数据，不代表实时会话状态。恢复及会话变更不可用。",
   "Catalog observed at": "目录读取时间",

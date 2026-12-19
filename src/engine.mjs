@@ -110,12 +110,16 @@ export class WatchdogEngine {
       if (this.confirmFromSnapshot(record, first.state)) return true;
       this.transition(record, 'needsAttention', 'delivery-unconfirmed-no-retry'); this.save(); return false;
     }
+    if(intent?.betweenTurns && ['goalRestoring','goalRestored'].includes(intent.phase)){
+      if(this.confirmFromSnapshot(record,first.state))return true;
+      this.transition(record,'needsAttention','goal-restored-awaiting-owner-review');this.save();return false;
+    }
     try { this.assertFresh(record, first.state, { goalRestored: intent?.phase === 'goalRestored' || intent?.phase === 'goalRestoring' }); }
     catch (error) { this.transition(record, 'inactive', error.message); this.save(); return false; }
     if (!this.execute) { this.transition(record, 'waitingQuota', 'observe-mode-would-resume'); this.save(); return false; }
     this.verifyDesktop();
     if (!this.enabled(threadId)) return false;
-    intent ??= this.state.ledger[key] = { threadId, failureTurnId: record.failureTurnId, messageId: randomUUID(), createdAt: this.now(), phase: 'prepared' };
+    intent ??= this.state.ledger[key] = { threadId, failureTurnId: record.failureTurnId, messageId: randomUUID(), createdAt: this.now(), phase: 'prepared', betweenTurns: record.goalStatus === 'usageLimited' && latestTurn(first.state)?.status === 'completed' };
     try {
       if (record.goalStatus === 'usageLimited') {
         const before = (await this.account.request('thread/goal/get', { threadId })).goal;
@@ -127,7 +131,7 @@ export class WatchdogEngine {
           intent.phase = 'goalRestoring'; this.save();
           if (!this.enabled(threadId)) return false;
           const restored = (await this.account.request('thread/goal/set', { threadId, status: 'active' })).goal;
-          if (restored.status !== 'active' || goalIdentity(restored) !== record.goalIdentity || restored.tokensUsed !== before.tokensUsed) throw new Error('goal-restore-verification-failed');
+          if (restored.status !== 'active' || goalIdentity(restored) !== record.goalIdentity || restored.tokensUsed !== before.tokensUsed || restored.tokenBudget !== before.tokenBudget) throw new Error('goal-restore-verification-failed');
         }
         intent.phase = 'goalRestored'; this.save();
       }
@@ -136,9 +140,12 @@ export class WatchdogEngine {
       if(fresh.state.resumeState!=='resumed'||fresh.state.threadRuntimeStatus?.type==='notLoaded'){
         record.unavailableReason='desktop-thread-loading';this.transition(record,'waitingQuota','desktop-loading');this.save();return false;
       }
-      if (this.confirmFromSnapshot(record, fresh.state)) return true;
-      this.assertFresh(record, fresh.state, { goalRestored: record.goalStatus === 'usageLimited' });
       if (first.owner !== fresh.owner) throw new Error('desktop-owner-changed');
+      if (this.confirmFromSnapshot(record, fresh.state)) return true;
+      if(intent.betweenTurns){
+        this.transition(record,'needsAttention','goal-restored-awaiting-owner-review');this.save();return false;
+      }
+      this.assertFresh(record, fresh.state, { goalRestored: record.goalStatus === 'usageLimited' });
       const finalQuota = quotaStatus(await this.account.request('account/rateLimits/read'), this.now());
       if (!finalQuota.known || !finalQuota.ready || !this.enabled(threadId)) {
         this.transition(record, 'waitingQuota', finalQuota.reason); this.save(); return false;
@@ -176,7 +183,10 @@ export class WatchdogEngine {
   confirmFromSnapshot(record, snapshot) {
     const intent = this.state.ledger[record.attemptKey];
     const turn = latestTurn(snapshot);
-    if (!turn || turn.turnId === record.failureTurnId) return false;
+    if (!turn || !isUuid(turn.turnId) || turn.turnId === record.failureTurnId) return false;
+    const decision=assess(snapshot,{catalogPersistent:true});
+    if(!['running','quotaFailure'].includes(decision.action) && !(decision.reason==='goal-between-turns' && turn.status==='completed'))return false;
+    if(goalIdentity(snapshot.threadGoal)!==record.goalIdentity || settingsFingerprint(snapshot)!==record.settings)return false;
     // A new native turn, including manual recovery, ends this old quota incident.
     if (intent) { intent.phase = 'confirmed'; intent.confirmedTurnId = turn.turnId; }
     delete record.failureTurnId; delete record.notBeforeMs;

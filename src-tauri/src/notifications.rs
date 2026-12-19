@@ -15,7 +15,7 @@ impl Planner{
    if old["quota"]["known"]==true&&current["quota"]["known"]==true&&old["quota"]["ready"]==false&&current["quota"]["ready"]==true{self.add(&mut out,"quotaRecovered",current["lastQuotaPollAt"].to_string(),"Codex quota recovered","All blocking windows are available.");}
    if old["quota"]["ready"]==true&&current["quota"]["ready"]==false&&current["quota"]["known"]==true{self.add(&mut out,"quotaExhausted",current["lastQuotaPollAt"].to_string(),"Codex quota exhausted","Eligible work is waiting for real quota recovery.");}
   }
-  if current["compatibility"]["verified"]==false&&current["compatibility"]["status"]!="not-probed"{self.add(&mut out,"unknownVersion",format!("{}:{}:{}",current["compatibility"]["cliVersion"],current["compatibility"]["desktopVersion"],current["compatibility"]["status"]),"Codex compatibility not verified","Automatic recovery is in safe mode. Run Doctor.");}
+  if current["macRecovery"]["available"]!=true&&current["compatibility"]["verified"]==false&&current["compatibility"]["status"]!="not-probed"{self.add(&mut out,"unknownVersion",format!("{}:{}:{}",current["compatibility"]["cliVersion"],current["compatibility"]["desktopVersion"],current["compatibility"]["status"]),"Codex compatibility not verified","Automatic recovery is in safe mode. Run Doctor.");}
   if let Some(window)=current["quota"]["windows"].as_array().and_then(|windows|windows.iter().find(|w|w["durationMinutes"]==10080)){
    if window["remainingPercent"].as_f64().map(|p|p<=10.0).unwrap_or(false){self.add(&mut out,"weeklyLow",window["resetsAt"].to_string(),"Weekly Codex quota is low","The 7-day window has 10% or less remaining.");}
   }

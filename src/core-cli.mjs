@@ -2,6 +2,7 @@ import { configureNetwork } from './core/network.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { MacQueueTransport } from './adapters/mac-queue.mjs';
 import { CodexAdapter } from './adapters/codex.mjs';
 import { SqliteStore } from './persistence/sqlite.mjs';
 import { ControlCenterCore } from './core/control-center.mjs';
@@ -64,6 +65,9 @@ try {
       if(process.platform==='darwin'&&!nativeBin)throw new Error('native-broker-helper-required-for-observation');
       if(args.includes('--execute')&&!nativeBin)throw new Error('native-broker-helper-required-for-execution');
       broker=await startBroker({stateDirectory:config.stateDirectory,route,nativeBin,onFatal:finish,production:true});
+      if(process.platform==='darwin' && command==='run' && process.env.CODEX_CONTROL_CENTER_BROKER_HELPER) {
+        core.attachMacRecovery(new MacQueueTransport(config,nativeBin));
+      }
       // Quota checks continue independently while slow desktop thread reads are pending.
       quotaTimer=setInterval(()=>{ void core.pollQuota().catch(error=>output({method:'quota/error',params:{reason:error.message}})); },250);
       if (command === 'sidecar') {

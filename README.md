@@ -25,7 +25,7 @@
 
 </div>
 
-**macOS 内部开发版：** [Apple Silicon 构建与验证记录](docs/macos.md)。可在本机查看额度、最近会话和统计。原会话续跑尚未通过验证，未发布 Mac 预览版。
+**macOS 内部开发版：** [Apple Silicon 构建与验证记录](docs/macos.md)。可在本机查看额度、最近会话和统计。已在指定桌面版本验证普通会话和 Goal 的队列续跑，默认关闭。未发布 Mac 预览版。
 
 ## 实际界面
 

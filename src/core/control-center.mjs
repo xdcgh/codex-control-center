@@ -1,3 +1,4 @@
+import { MacRecovery } from './mac-recovery.mjs';
 import { readMacCatalog } from './mac-catalog.mjs';
 import { createHmac,randomBytes } from 'node:crypto';
 import { WatchdogEngine } from '../engine.mjs';
@@ -68,7 +69,24 @@ export class ControlCenterCore {
     this.enrollmentSince = this.settings.autoResume ? store.getSetting('enrollment-since', now()) : now();
     if (this.settings.autoResume) store.setSetting('enrollment-since', this.enrollmentSince);
   }
+  // Only the authenticated native owner created by core-cli may attach this
+  // transport. Keep legacy IPC in observe mode even while the queue is enabled.
+  attachMacRecovery(transport) {
+    if (!this.observationOnly || this.macRecovery) throw Error('invalid-mac-recovery-binding');
+    this.macRecovery = new MacRecovery({
+      store:this.store, transport, now:this.now, text:CONTINUATION_TEXT,
+      settings:()=>this.settings, policy:id=>this.policy(id),
+      permitted:()=>!this.stopped && !this.requiresRecoveryReview(),
+    });
+    this.nextScanAt=0;
+  }
   setSettings(update) {
+    if (this.macRecovery && Object.hasOwn(update??{},'autoResume')) {
+      if(typeof update.autoResume!=='boolean' || Object.keys(update).length!==1)throw Error('invalid-core-settings');
+      this.macRecovery.setEnabled(update.autoResume);
+      this.nextScanAt=0;
+      return this.snapshot();
+    }
     if(this.observationOnly && update?.autoResume===true)throw new Error('macos-observation-only');
     if(update?.autoResume===true&&this.requiresRecoveryReview())throw new Error('database-recovery-review-required');
     const next = validateSettings({ ...this.settings, ...update });
@@ -157,7 +175,8 @@ export class ControlCenterCore {
       await this.pollQuota();
       if(this.observationOnly){
         this.macCatalog=readMacCatalog(this.adapter.config?.codexHome,this.now());
-        this.nextScanAt=this.now()+60000;
+        await this.macRecovery?.tick(this.macCatalog.items,this.quota);
+        this.nextScanAt=this.now()+(this.macRecovery?.enabled?this.settings.recoveryPollSeconds*1000:60000);
         return this.snapshot();
       }
       if (this.lastError && !this.quota?.known) { this.nextScanAt=this.nextQuotaPollAt; return this.snapshot(); }
@@ -270,7 +289,8 @@ export class ControlCenterCore {
     } finally { this.active.delete(record.threadId); this.adapter.unfollow?.(record.threadId); }
   }
   snapshot() {
-    return { ...(this.observationOnly?{macCatalog:this.macCatalog??{status:'unavailable',observedAt:this.now(),items:[],source:'local-state-sqlite',realtime:false}}:{}), observationOnly:this.observationOnly, executionBlockedReason:this.observationOnly?'macos-original-owner-write-unverified':null, mode: this.execute ? 'execute' : 'observe', settings: this.settings, compatibility: this.adapter.compatibility, quota: this.quota,adapter:this.adapter.source,database:{schemaVersion:this.store.db?.prepare('PRAGMA user_version').get().user_version??null,recovery:this.store.getSetting('database-recovery',{}),requiresReview:this.requiresRecoveryReview()},
+    const macRecovery=this.macRecovery?.status();
+    return { ...(macRecovery?{macRecovery}:{}), ...(this.observationOnly?{macCatalog:this.macCatalog??{status:'unavailable',observedAt:this.now(),items:[],source:'local-state-sqlite',realtime:false}}:{}), observationOnly:this.observationOnly, executionBlockedReason:this.observationOnly?(macRecovery?.available?null:'macos-original-owner-write-unverified'):null, mode: this.execute ? 'execute' : 'observe', settings: macRecovery?{...this.settings,autoResume:macRecovery.enabled}:this.settings, compatibility: this.adapter.compatibility, quota: this.quota,adapter:this.adapter.source,database:{schemaVersion:this.store.db?.prepare('PRAGMA user_version').get().user_version??null,recovery:this.store.getSetting('database-recovery',{}),requiresReview:this.requiresRecoveryReview()},
       lastQuotaPollAt: this.lastQuotaPollAt, nextQuotaPollAt: this.nextQuotaPollAt, nextHistorySampleAt: this.nextHistorySampleAt, lastError: this.lastError,
       tasks: Object.values(this.engine.state.records).map(r => ({ ...r, activity:this.activityForSnapshot(r),policy: this.policy(r.threadId),nextRecoveryCheckAt:this.nextQuotaPollAt,tokenUsage:{status:'Available through separate observed analytics ledgers; not a reconciled global consumption total',source:'local-session-log'} })), activeResumes: this.active.size };
   }
@@ -294,5 +314,5 @@ export class ControlCenterCore {
     this.manualResumes.add(id);
     try{const raw=await this.adapter.readQuota();this.recorder?.onQuota(raw,this.now(),this.adapter.source);const quota=quotaStatus(raw,this.now());if(!quota.known||!quota.ready)throw new Error(quota.reason);return{resumed:await this.dispatch(record,this.policy(id))};}finally{this.manualResumes.delete(id);}
   }
-  async close() { this.stopped = true; if(this.polling) await this.polling; await this.adapter.close(); }
+  async close() { this.stopped = true; await this.macRecovery?.close(); if(this.polling) await this.polling; await this.adapter.close(); }
 }

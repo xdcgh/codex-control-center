@@ -127,7 +127,9 @@ pub fn allowed(method: &str, params: &Value) -> bool {
         | "database/acknowledge"
         | "account/activity/read" => true,
         "doctor" => params.get("threadId").is_none(),
-        "settings/update" => params.get("autoResume").is_none_or(|v| v == false),
+        "settings/update" => params
+            .get("autoResume")
+            .is_none_or(|v| v.is_boolean() && params.as_object().is_some_and(|o| o.len() == 1)),
         _ => false,
     }
 }
@@ -156,7 +158,11 @@ mod tests {
         ] {
             assert!(!allowed(method, &json!({})));
         }
-        assert!(!allowed("settings/update", &json!({"autoResume":true})));
+        assert!(allowed("settings/update", &json!({"autoResume":true})));
+        assert!(!allowed(
+            "settings/update",
+            &json!({"autoResume":true,"other":true})
+        ));
         assert!(allowed("settings/update", &json!({"autoResume":false})));
     }
 }

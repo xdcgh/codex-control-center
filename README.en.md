@@ -25,7 +25,7 @@
 
 </div>
 
-**macOS internal build:** [Apple Silicon build and validation](docs/macos.md) covers quota, recent session records and local analytics. Original-thread continuation is blocked; there is no public Mac preview.
+**macOS internal build:** [Apple Silicon build and validation](docs/macos.md) covers quota, recent session records and local analytics. Opt-in queue continuation has been tested on dedicated Desktop conversations and Goals for one pinned build. It is off by default. No public Mac preview has been released.
 
 ## The actual app
 

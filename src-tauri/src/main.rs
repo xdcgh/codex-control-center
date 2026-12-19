@@ -9,6 +9,7 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 mod pipe_helper;
 #[cfg(target_os="macos")] mod mac_client;
+#[cfg(target_os="macos")] mod mac_owner_proof;
 #[cfg(target_os="macos")] mod mac_lifecycle;
 mod config_binding;
 mod notifications;
@@ -287,6 +288,7 @@ fn tray(app:&tauri::AppHandle)->Result<(),Box<dyn std::error::Error>>{
 }
 
 fn main(){
+ #[cfg(target_os="macos")] if std::env::args().nth(1).as_deref()==Some("--mac-owner-proof"){mac_owner_proof::run();return;}
  if std::env::args().any(|arg|arg=="--pipe-broker-helper"){pipe_helper::run();return;}
  #[cfg(debug_assertions)] {let args:Vec<String>=std::env::args().collect();if let Some(index)=args.iter().position(|arg|arg=="--probe-config-binding"){let profile=PathBuf::from(args.get(index+1).expect("test-profile-required"));match config_binding::choose_existing(&profile,None){Ok(selected)=>println!("{}",json!({"selected":selected})),Err(error)=>{println!("{}",json!({"error":error}));std::process::exit(1);}}return;}}
  let builder=tauri::Builder::default();

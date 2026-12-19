@@ -13,6 +13,7 @@ import "./style.css";
 import { quotaMetrics } from './quota-metrics.mjs';
 import PricingSettings from './PricingSettings';
 import ThreadDetails, {ActivityStatus,type Activity,type CurrentGoal} from './ThreadDetails';
+import {MacRecovery,type MacRecoveryState} from './MacRecovery';
 import MacSessionCatalog, {type MacCatalog} from './MacSessionCatalog';
 import AccountActivity from './AccountActivity';
 
@@ -59,6 +60,7 @@ type Task = {
 type Snapshot = {
   observationOnly?: boolean;
   macCatalog?: MacCatalog;
+  macRecovery?: MacRecoveryState;
   mode: string;
   settings: {
     autoResume: boolean;
@@ -402,12 +404,13 @@ function App() {
             </span>
           </div>
           {error && <div className="banner error">{errorText(error)}</div>}
-          {isMacOS && !recoveryAllowed(s) && <div className="banner warning" role="status">{t("macOS internal preview: read-only monitoring. Automatic and manual recovery are unavailable until original-owner continuation is verified. Local preferences and statistics remain available.")}</div>}
+          {isMacOS && !s?.macRecovery?.available && !recoveryAllowed(s) && <div className="banner warning" role="status">{t("macOS internal preview: read-only monitoring. Automatic and manual recovery are unavailable until original-owner continuation is verified. Local preferences and statistics remain available.")}</div>}
           {!isMacOS && s?.compatibility && !s.compatibility.verified && (
             <div className="banner warning">
               {t("Compatibility not verified. Quota monitoring continues; automatic recovery is in safe mode.")}
             </div>
           )}
+          {isMacOS && s?.macRecovery?.available && page === "Dashboard" && <MacRecovery state={s.macRecovery}/>}
           {page === "Dashboard" && (
             <>
               <div className="quota-grid">
@@ -441,7 +444,7 @@ function App() {
                         : t("Unavailable")
                   }
                   note={
-                    s?.mode === "execute"
+                    s?.mode === "execute" || s?.macRecovery?.available
                       ? t("Fresh state checked before every resume")
                       : t("Read-only observation mode")
                   }
@@ -479,7 +482,7 @@ function App() {
                   Desktop {s?.compatibility.desktopVersion ?? t("Unavailable")}
                 </span>
                 <span>
-                  {display(s?.compatibility.status ?? t("Compatibility not checked"))}
+                  {s?.macRecovery?.available ? t("Mac queue · verified build") : display(s?.compatibility.status ?? t("Compatibility not checked"))}
                 </span>
               </div>
             </>
@@ -983,7 +986,8 @@ function Settings({
     action(() => request("settings/update", { [key]: value }));
   return (
     <div className="settings-grid">
-      <fieldset className="panel recovery-controls" disabled={platformState(s, platform).schedulingDisabled}>
+      {isMacOS && s?.macRecovery?.available && <MacRecovery state={s.macRecovery} onEnabled={enabled=>void set("autoResume",enabled)}/>}
+      {!(isMacOS && s?.macRecovery?.available) && <fieldset className="panel recovery-controls" disabled={platformState(s, platform).schedulingDisabled}>
         <h2>{t("Recovery & scheduling")}</h2>
         <Setting
           title={t("Automatic recovery")}
@@ -1070,7 +1074,7 @@ function Settings({
             onBlur={(e) => void set("cooldownSeconds", Number(e.target.value))}
           />
         </Setting>
-      </fieldset>
+      </fieldset>}
       <section className="panel">
         <h2>{t("Desktop preferences")}</h2>
         <Setting title={t("Language")} detail={t("Apply immediately to all windows, tray and notifications")}><select value={prefs?.language??"auto"} onChange={e=>void preference({language:e.target.value as Prefs["language"]})}><option value="auto">{t("Automatic (system language)")}</option><option value="zh-CN">中文</option><option value="en">English</option></select></Setting>

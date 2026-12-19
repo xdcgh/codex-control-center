@@ -58,3 +58,19 @@ test('invalid links fail before discovery; unverified platforms do not navigate'
     assert.throws(() => openExistingThread(randomUUID()), /desktop-transport-unverified/);
   }
 });
+
+const aperitif = { ...helper, pid: 20, image: appPath + '/Contents/Frameworks/Codex Framework.framework/Versions/A/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)' };
+const mainBackend = { ...backend, pid: 21, ppid: 20, args: ['-c', 'features.code_mode_host=true', 'app-server', '--analytics-default-enabled'] };
+test('prefer unique Aperitif main service over Spot auxiliary', () => {
+  const result = matchMacOwner(bundle, [desktop, helper, { ...backend, ppid: 12 }, aperitif, mainBackend], 501);
+  assert.equal(result.backendPid, 21);
+  assert.equal(result.mainBackendVerified, true);
+  assert.equal(matchMacOwner(bundle, [desktop, helper, { ...backend, ppid: 12 }], 501).mainBackendVerified, false);
+  assert.throws(() => matchMacOwner(bundle, [desktop, aperitif, mainBackend, { ...mainBackend, pid: 22 }], 501));
+});
+test('controlled overrides reject missing values, other commands and shell descendants', () => {
+  for (const args of [['-c', 'broken', 'app-server'], ['-c', 'x=y', 'exec', 'app-server'], ['--unknown', 'app-server']]) {
+    assert.throws(() => matchMacOwner(bundle, [desktop, aperitif, { ...mainBackend, args }], 501));
+  }
+  assert.throws(() => matchMacOwner(bundle, [desktop, aperitif, { ...helper, pid: 30, ppid: 20, image: '/bin/zsh' }, { ...mainBackend, ppid: 30 }], 501));
+});

@@ -1,6 +1,6 @@
 # Apple Silicon 内部开发版
 
-仅供本地验证，尚未达到预览版的发布条件。Mac 端可以查看额度和重置时间、最近会话、Token 用量、API 等价费用、性能及诊断。界面和后台均禁用自动恢复及手动续跑。最近会话只显示本地目录中的元数据，不代表任务正在执行或等待额度。
+此版本仅供本地验证，未公开发布。Mac 端可以查看额度和重置时间、最近会话、Token 用量、API 等价费用、性能及诊断。在已验证的桌面版本上，可在「设置 → macOS 自动恢复」手动启用队列续跑。手动强制续跑仍禁用。最近会话只显示本地目录中的元数据，不代表任务正在执行或等待额度。
 
 ## 使用方式
 
@@ -9,6 +9,17 @@
 3. 点击红色关闭按钮隐藏主窗口，后台和菜单栏继续运行。选择「退出界面（保留后台服务）」会停止通知并留下后台。重新打开应用会连接同一个后台。按 ⌘Q 或选择完整退出，会等待自有后台释放锁，不关闭 Codex 桌面应用。
 
 应用状态位于当前用户的 `~/.codex-control-center`。分析结果仅在本地保存。若已有实例无法确认，应用拒绝启动第二个后台。不要删除锁文件或直接修改数据库来排除故障。
+
+## 原会话自动恢复
+
+支持实测组合：Apple Silicon、macOS 27.4、Desktop 26.1215.41732 和内置 CLI 0.179.0-alpha.5.1。应用与 CLI 摘要、进程归属或文件锁不匹配时不写入。系统版本下限不是覆盖承诺。
+
+- **每次启动后台时默认关闭。** 显式开启后，只考虑最近 50 个目录条目中由原桌面持有的本地用户主会话。自动化、语音、子会话、派生会话、既有停顿及未能核实的会话不纳入。仅退出界面不会结束后台。关闭开关阻止新提交，不撤回已提交的消息。
+- **额度条件。** 普通任务须有结构化额度错误；两轮之间的 Goal 须出现新的 `usageLimited` 状态。单凭重置倒计时、日志静默或目标标签均不触发。发送前再次核对额度窗口、预留量、当前轮次、模型和权限配置、待处理输入、用户暂停、并发与重试上限。
+- **同一写入者。** 识别签名应用下真正处理桌面任务的主服务，排除辅助进程。对指定会话用 `F_GETLK` 只读检查全文件排他锁，并通过文件设备号、inode、打开文件的进程和启动身份核对归属。不会尝试加锁、抢占租约或启动共享守护进程。检查与官方入队不是原子事务；不确定时停止自动重发。
+- **普通会话。** 通过实验性 `thread/queue/add` 提交一次，由原桌面进程消费。写入前持久化意图；队列 ACK 不计作续跑。必须在同一会话的不同轮次中匹配到 `userMessage.clientId`。未能确认时保留待复核状态，重启也不重发。
+- **Goal。** 只恢复已有目标的状态，标明自动操作，不改目标、预算或已用量。至少等下一个检查周期再读；若原桌面已自行开始、目标被修改、用户加入消息或预算耗尽，不额外续发。其他条件均满足才走同一条队列路径。
+- **两种能力分开。** 原 Windows IPC 的兼容性判断仍独立；Mac 队列既不伪造实时线程状态，也不调用 `thread/resume`、`turn/start` 或 `thread/queue/start`。可参考上游[队列服务](https://github.com/openai/codex/blob/main/codex-rs/ext/queue/src/service.rs)和[队列请求处理](https://github.com/openai/codex/blob/main/codex-rs/app-server/src/request_processors/thread_queue_processor.rs)；实际准入基于本机版本和专用实测。
 
 ## 构建与验证
 
@@ -19,7 +30,7 @@ npm ci
 npm test
 npm run desktop:build -- --bundles app
 app="$PWD/src-tauri/target/release/bundle/macos/Codex Control Center.app"
-out="$PWD/src-tauri/target/internal-arm64"
+out="$PWD/src-tauri/target/mac-queue-internal"
 cargo test --manifest-path src-tauri/Cargo.toml --locked --release
 CODEX_CONTROL_CENTER_NATIVE_TEST_HELPER="$app/Contents/MacOS/codex-control-center" node --test test/mac-native-broker.test.mjs
 npm run package:mac:internal -- "$app" "$out"
@@ -34,15 +45,25 @@ npm run verify:mac:internal -- "$out"
 | 范围 | 实测结果 |
 | --- | --- |
 | ARM64 应用 | 嵌入 Node 24.21.0 和许可文件；在无需开发工具路径的环境中启动。 |
-| 核心测试 | 固定版本 Node 配合候选包原生助手共 223 项，218 通过，5 项 Windows 专用测试跳过，0 失败。Rust 测试 10/10。 |
+| 核心测试 | 固定版本 Node 配合候选包原生助手共 257 项，252 通过，5 项 Windows 专用测试跳过，0 失败。Rust 测试 12/12。 |
 | 安装包 | 临时签名校验和磁盘映像验证通过。只读挂载 DMG，复制应用，与 ZIP 解压后的目录逐文件比对一致。分别从两份副本启动。 |
 | 运行状态 | 真实账户额度、历史、只读会话目录、汇总、性能、版本化定价和诊断接口可读取。观察到中文主窗口、悬浮窗、隐私遮挡、Token 页及已禁用的恢复开关。 |
 | 生命周期 | 关闭窗口后仍可查询后台；仅退界面后从另一份副本重开，后台进程身份不变。修复系统默认退出绕过后台清理的问题后，验证 ⌘Q 停止界面、后台和通信助手，并释放两个锁及套接字。 |
 | 未验证项 | 系统通知真实弹出、登录后自启、跨多种系统版本和睡眠后恢复未按实机通过处理。没有变更系统通知或登录策略。 |
 
-**发布限制。** 当前只读检查不是恢复验收。普通主会话和 Goal 均须在真实桌面端原地续跑并确认不重复发送，不能另建会话或抢占已有进程。额度变化可以在隔离测试中模拟，完整自然周期后补。当前未向既有任务发消息，也未启动真实续跑测试。
+### 续跑证据与边界
 
-**路径扫描。** 通用公开发布扫描在 Node 文件内发现上游构建路径，仍报告阻塞。独立内部检查将校验过的官方二进制重新临时签名后按字节比较，确认与包内 Node 一致，其余文件没有命中。内部检查不改变公开发布标准。正式分发前仍需解决此项，并单独核对签名、公证配置与双平台构建。
+两条专门创建的本地测试会话各经历一次连接验证和一次调度验证，共四次队列提交。原会话均产生了各自的新轮次。通过消息标识、原桌面端回读和完成标记交叉验证，未观察到重复请求。两个测试会话已归档；没有操作日常工作会话。
+
+- 普通任务：调度测试在隔离驱动中注入结构化限额错误和额度转变；实际额度在写前仍由官方接口检查。
+- Goal：仅对专用测试目标模拟 `usageLimited`，验证激活时身份、原预算及已用量不变。新轮次完成后核对了目标自身的 `complete` 结果；目标在完成后被清理不能单独作为证据。
+- 调度测试使用候选包中的后台代码和原生助手。测试会话由应用创建，生产规则不自动纳入该类会话，隔离驱动只把这两条已获准的会话作为输入，并使用无副作用的固定回复。测试驱动和模拟触发器没有打进应用。
+- 第二次 Goal 实测发现，独立读取者在原窗口仍运行时可能暂报 `interrupted`。终态判定已增加结束时间要求，另以新包只读复核原消息和完成轮次，并加回归测试。没有为重验额外发送消息。
+- 以上不等于自然耗尽到重置的全周期，也不等于通过正式的用户主会话筛选在自然故障中完成无人值守验收。正式发布需要单独确认，未执行创建标签、公开发布或 Apple 公证。
+
+### Node 构建路径
+
+通用原始扫描仍如实报告 Node 内的上游构建路径。[来源专项审查](dependency-licenses.md#macos-node-vendor-path-review)针对本次候选通过：校验官方归档及原始 Node 的固定摘要，独立重签参考副本与包内运行时逐字节相同。篡改运行时、其他文件出现路径和本机构建根命中均不能豁免。发布检查和整体发布批准仍分开。
 
 ## 本机检查
 
@@ -56,22 +77,9 @@ npm run --silent doctor:mac
 
 - `status: read-only-connected` 表示只读检查成功。退出码 0 只代表这一点。
 - `desktopIpc: refused` 表示有套接字文件，但连接被拒绝。`appServerControl: missing` 表示对应的共享控制地址不存在。`listening-unverified` 也不代表可以接续会话。
-- `continuation: blocked` 表示不能向原会话发送继续指令。检查不会读取聊天内容、创建会话、修改 Goal、重启桌面端或启用后台服务。
+- `queueVersion: matched` 表示命中测试版本，不代表已启用或已验证每个会话。旧版 IPC 的 `compatibility` 可能仍为 `not-verified`。检查不会读取聊天内容、创建会话、修改 Goal、重启桌面端或启用后台服务。
 - 命令只显示版本、连接状态、模型数量等固定字段，不输出账户信息、具体额度、路径或会话标识。
 
-## Evidence and release gate · 2026-12-19
+## Evidence summary
 
-The first check used macOS 27.4 arm64, Desktop 26.1215.41732 and its own CLI 0.179.0-alpha.5.1. This is one observed configuration, not a supported-version range.
-
-| Check | Result |
-| --- | --- |
-| Signed desktop and embedded app-server | Same user, verified bundle and process ancestry. The running backend used `--listen stdio://`. |
-| Independent app-server read | Initialization and quota parsing passed. Model catalog returned nine entries. |
-| Existing-owner connection | The legacy IPC socket refused the connection. The shared app-server control socket was absent. No compatible Desktop protocol was verified. |
-| Live normal Thread and Goal | **Not run.** No live test threads created, no turns sent and no goals changed. |
-| Local Node 25.8.1 | `npm ci` and `npm run ui:build` passed. `npm test`: 205 passed, 5 skipped, 0 failed. Skips cover Windows-specific and native helper tests. |
-| Additional Node 24.24.0 check | 49 targeted tests passed, 2 skipped. This app-bundled Node could not load the unrelated Rolldown native binding for the full UI test due to differing signing teams. No signing policy was changed. This is not the pinned packaging runtime. |
-
-An independent [app-server](https://learn.chatgpt.com/docs/app-server) process can query account data. Its presence does **not** establish a connection to the server currently owning a Desktop conversation. Do not substitute a new session, claim a lease with a second server, or register a release as compatible based on version strings alone.
-
-Before enabling writes, verify an owner-preserving transport, version and permissions. Then validate a dedicated ordinary thread and a dedicated Goal: observe a new turn in the original conversation, preserve Goal identity and budget, and never replay an uncertain send. Separate simulated quota transitions from a natural quota cycle. Installation, native helper and Windows regression evidence must be recorded separately.
+The Apple Silicon internal candidate uses an opt-in queue transport on the pinned Desktop/CLI pair. Two dedicated chats each received two correlated continuations through their original owner. The Goal evidence includes completed status and unchanged identity and budget at activation. The trigger and the selection of the dedicated fixtures were controlled by an isolated driver, not a natural quota outage. The final package was checked with a read-only replay and a launch from the DMG; the account-wide switch was left off. No public release was made.

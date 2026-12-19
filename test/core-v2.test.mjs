@@ -99,3 +99,25 @@ test('macOS observation keeps quota/history/statistics polling without duplicate
  assert.equal(core.nextScanAt,NOW+60000);
  }finally{r.close();}
 });
+
+test('macOS enables only the separate queue, never the legacy IPC execution path', async()=>{
+ const r=rig();
+ try {
+   const core=new ControlCenterCore({adapter:r.adapter,store:r.store,platform:'darwin',now:()=>NOW});
+   const transport={authority:()=>({identity:'local'}),connect:async()=>{},close:async()=>{}};
+   core.attachMacRecovery(transport);
+   assert.equal(core.snapshot().macRecovery.enabled,false);
+   assert.throws(()=>core.setSettings({autoResume:true}),/observation-only/);
+   await core.tick();
+   assert.equal(core.snapshot().macRecovery.available,true);
+   assert.equal(core.setSettings({autoResume:true}).macRecovery.enabled,true);
+   assert.equal(core.execute,false);
+   assert.equal(core.settings.autoResume,false);
+   assert.equal(r.store.getSetting('core-settings').autoResume,false);
+   assert.throws(()=>core.setSettings({autoResume:true,maxRetries:0}),/invalid-core-settings/);
+   await assert.rejects(core.resumeNow(THREAD),/macos-observation-only/);
+   assert.equal(core.setSettings({autoResume:false}).macRecovery.enabled,false);
+   assert.equal(r.writes.length,0);
+   await core.close();
+ } finally {r.close();}
+});

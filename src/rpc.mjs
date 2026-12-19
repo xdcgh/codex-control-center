@@ -5,8 +5,8 @@ import { validateAccountUsageParams } from './observability/account-usage.mjs';
 // This client never resumes/owns a desktop thread and never starts a model turn.
 const METHODS = new Set(['account/rateLimits/read', 'account/usage/read', 'thread/goal/get', 'thread/goal/set']);
 export class AccountClient {
-  constructor({ codexBin, codexHome, timeoutMs = 20000 }) {
-    this.options = { codexBin, codexHome, timeoutMs };
+  constructor({ codexBin, codexHome, timeoutMs = 20000, experimentalApi = false }) {
+    this.options = { codexBin, codexHome, timeoutMs, experimentalApi: experimentalApi === true };
     this.pending = new Map(); this.counter = 0; this.buffer = ''; this.child = null; this.decoder = new StringDecoder('utf8');
   }
   async start() {
@@ -22,7 +22,7 @@ export class AccountClient {
     child.stderr.on('data', () => {}); // Do not copy private app-server diagnostics into our logs.
     child.on('error', () => this.rejectAll('account-process-error'));
     child.on('exit', () => { this.child = null; this.rejectAll('account-process-exited'); });
-    await this.raw('initialize', { clientInfo: { name: 'codex_quota_watchdog', title: 'Codex Quota Watchdog', version: '0.1.0' }, capabilities: { experimentalApi: false, requestAttestation: false } });
+    await this.raw('initialize', { clientInfo: { name: 'codex_quota_watchdog', title: 'Codex Quota Watchdog', version: '0.1.0' }, capabilities: { experimentalApi: this.options.experimentalApi, requestAttestation: false } });
     this.send({ method: 'initialized' });
   }
   send(value) {

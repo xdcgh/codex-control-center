@@ -33,7 +33,9 @@ async function loadComponent() {
   const account = withExplicitExtension(await compile('ui/src/AccountActivity.tsx', 'AccountActivity.tsx'), 'i18n');
   fs.writeFileSync(path.join(dir, 'account.mjs'), account);
   fs.writeFileSync(path.join(dir, 'mac-catalog.mjs'), withExplicitExtension(await compile('ui/src/MacSessionCatalog.tsx', 'MacSessionCatalog.tsx'), 'i18n'));
+  fs.writeFileSync(path.join(dir, 'mac-recovery.mjs'), withExplicitExtension(await compile('ui/src/MacRecovery.tsx', 'MacRecovery.tsx'), 'i18n'));
   return {
+    macRecovery: await import(pathToFileURL(path.join(dir, 'mac-recovery.mjs'))),
     macCatalog: await import(pathToFileURL(path.join(dir, 'mac-catalog.mjs'))),
     module: await import(pathToFileURL(path.join(dir, 'comparison.mjs'))),
     thread: await import(pathToFileURL(path.join(dir, 'thread.mjs'))),
@@ -202,4 +204,22 @@ test('macOS metadata catalog renders bilingual read-only records without exposin
   assert.match(renderToStaticMarkup(React.createElement(Component,{privacy:true})),/Session catalog unavailable/);
   assert.match(renderToStaticMarkup(React.createElement(Component,{privacy:true,catalog:{...catalog,items:[]}})),/No recent session records/);
  } finally {loaded.close();}
+});
+
+
+test('macOS recovery separates queue confirmation from continuation with truthful metrics and gated toggle', async()=>{
+ const loaded=await loadComponent();
+ try{
+  const state={available:true,enabled:true,reason:'available',tracked:7,waiting:3,pending:2,confirmed:1,attention:1};
+  for(const language of ['en','zh-CN']){
+   loaded.i18n.setLocalePreferences({language});
+   const html=renderToStaticMarkup(React.createElement(loaded.macRecovery.MacRecovery,{state,onEnabled:()=>{}}));
+   assert.match(html,/<b>7<\/b>/);assert.match(html,/<b>3<\/b>/);
+   assert.match(html,/type="checkbox"/);assert.doesNotMatch(html,/<button/);
+   assert.match(html,language==='en'?/Enqueue acknowledgement is not confirmation/:/队列接收确认不代表/);
+  }
+  loaded.i18n.setLocalePreferences({language:'en'});
+  const unavailable=renderToStaticMarkup(React.createElement(loaded.macRecovery.MacRecovery,{state:{...state,available:false,tracked:undefined},onEnabled:()=>{}}));
+  assert.match(unavailable,/disabled=""/);assert.match(unavailable,/Tracked tasks <b>Unavailable/);
+ }finally{loaded.close();}
 });

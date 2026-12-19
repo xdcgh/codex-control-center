@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { discoverMacDesktop } from '../src/macos-host.mjs';
+import { verifyQueueVersion } from '../src/adapters/mac-owner.mjs';
 import { CodexAdapter } from '../src/adapters/codex.mjs';
 
 const allowedIssues = new Set([
@@ -42,7 +43,7 @@ export async function diagnoseMac({
     platform: platform === 'darwin' ? 'darwin' : 'unsupported',
     status: 'blocked', desktopVersion: null, cliVersion: null,
     signedProcessVerified: false, backendTransport: 'unknown',
-    desktopIpc: 'not-run', appServerControl: 'not-run',
+    queueVersion: 'not-verified', mainBackendVerified: false, desktopIpc: 'not-run', appServerControl: 'not-run',
     protocol: 'not-run', quotaKnown: false, modelCount: null,
     compatibility: 'not-verified', issues: [],
     readOnly: true, originalThreadVerification: 'not-run', continuation: 'blocked',
@@ -53,6 +54,11 @@ export async function diagnoseMac({
   try {
     const owner = discover();
     output.signedProcessVerified = true;
+    output.mainBackendVerified=owner.mainBackendVerified===true;
+    if(output.mainBackendVerified){
+      try { verifyQueueVersion(owner); output.queueVersion='matched'; }
+      catch { /* A version mismatch must not break quota diagnostics. */ }
+    }
     if (owner.backendTransport === 'stdio') output.backendTransport = 'stdio';
     output.desktopIpc = await probe(path.join(home, 'ipc', 'ipc.sock'));
     output.appServerControl = await probe(path.join(home, 'app-server-control', 'app-server-control.sock'));
@@ -68,6 +74,7 @@ export async function diagnoseMac({
     const count = report.checks?.modelCatalog?.result?.count;
     output.modelCount = report.checks?.modelCatalog?.status === 'passed' && Number.isSafeInteger(count) && count >= 0 ? count : null;
     const readable = output.protocol === 'passed' && output.quotaKnown && output.modelCount !== null;
+    if(readable&&output.queueVersion==='matched')output.continuation='requires-opt-in-and-thread-writer-proof';
     output.status = readable ? 'read-only-connected' : 'read-only-incomplete';
   } catch {
     output.issues.push(output.signedProcessVerified ? 'read-only-diagnostic-failed' : 'signed-desktop-unavailable');
