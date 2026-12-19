@@ -3,14 +3,23 @@ use serde_json::Value;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Locale { ZhCn, En }
 impl Locale {pub fn code(self)->&'static str {match self{Self::ZhCn=>"zh-CN",Self::En=>"en"}}}
-pub fn resolve(language:Option<&str>,system:Option<&str>)->Locale {match language{Some("zh-CN")=>Locale::ZhCn,Some("en")=>Locale::En,_=>if system.unwrap_or("en").split('-').next().unwrap_or("").eq_ignore_ascii_case("zh"){Locale::ZhCn}else{Locale::En}}}
+pub fn resolve(language:Option<&str>,system:Option<&str>)->Locale {match language{Some("zh-CN")=>Locale::ZhCn,Some("en")=>Locale::En,_=>if system.unwrap_or("en").split(['-', '_']).next().unwrap_or("").eq_ignore_ascii_case("zh"){Locale::ZhCn}else{Locale::En}}}
 pub fn system_locale()->Option<String>{
  #[cfg(windows)] {
   #[link(name="kernel32")]extern "system"{fn GetUserDefaultUILanguage()->u16;fn LCIDToLocaleName(locale:u32,name:*mut u16,count:i32,flags:u32)->i32;}
   let mut name=[0u16;85];let count=unsafe{LCIDToLocaleName(GetUserDefaultUILanguage() as u32,name.as_mut_ptr(),name.len() as i32,0)};
   if count>1{return String::from_utf16(&name[..count as usize-1]).ok();}None
  }
- #[cfg(not(windows))] {None}
+ #[cfg(target_os="macos")] {
+  // Read once per launch rather than spawning defaults on every tray refresh.
+  static SYSTEM:std::sync::OnceLock<Option<String>>=std::sync::OnceLock::new();
+  SYSTEM.get_or_init(||{
+  let output=std::process::Command::new("/usr/bin/defaults").args(["read","-g","AppleLanguages"]).output().ok()?;
+  if !output.status.success(){return None;}
+  String::from_utf8(output.stdout).ok()?.lines().map(|line|line.trim().trim_matches(|c:char|c=='"'||c==','||c.is_whitespace())).find(|line|!line.is_empty()&&*line!="("&&*line!=")").map(str::to_owned)
+  }).clone()
+ }
+ #[cfg(not(any(windows,target_os="macos")))] {None}
 }
 pub fn preference_locale(prefs:&Value)->Locale{resolve(prefs["language"].as_str(),system_locale().as_deref())}
 pub fn exposed_preferences(prefs:&Value)->Value {let mut result=prefs.clone();let system=system_locale();if let Some(object)=result.as_object_mut(){object.entry("language").or_insert(Value::String("auto".into()));object.insert("systemLocale".into(),system.clone().map(Value::String).unwrap_or(Value::Null));if system.is_some()||matches!(prefs["language"].as_str(),Some("zh-CN"|"en")){object.insert("resolvedLocale".into(),Value::String(preference_locale(prefs).code().into()));}}result}
@@ -20,11 +29,16 @@ pub fn text(locale:Locale,key:&str)->String {if locale==Locale::En{return key.in
  "Codex Control Center"=>"Codex 控制中心",
  "Connecting to background owner"=>"正在连接后台服务",
  "Open Dashboard"=>"打开概览",
+ "Quick Overview"=>"快捷概览",
+ "Quit Codex Control Center"=>"退出 Codex 控制中心",
  "Open Threads"=>"打开任务列表",
  "Show Widget"=>"显示悬浮窗",
  "Refresh"=>"刷新",
  "Pause Auto Resume"=>"暂停自动恢复",
  "Resume Eligible Tasks"=>"恢复符合条件的任务",
+ "Start at Login"=>"登录时启动",
+ "Read-only monitoring"=>"只读监控",
+ "Automatic recovery unavailable on macOS"=>"macOS 暂不支持自动恢复",
  "Start with Windows"=>"随 Windows 启动",
  "Diagnostics"=>"诊断",
  "Exit UI (keep background service)"=>"退出界面（保留后台服务）",
@@ -63,7 +77,7 @@ pub fn reset_time(locale:Locale,timestamp:Option<i64>,weekly:bool)->String{
  }
  let _=(date.year(),date.hour());if weekly{date.format("%Y-%m-%d %H:%M").to_string()}else{date.format("%H:%M").to_string()}
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn system_variants_and_explicit_overrides(){assert_eq!(resolve(Some("auto"),Some("zh-TW")),Locale::ZhCn);assert_eq!(resolve(None,Some("en-GB")),Locale::En);assert_eq!(resolve(None,Some("fr-FR")),Locale::En);assert_eq!(resolve(Some("en"),Some("zh-CN")),Locale::En);assert_eq!(resolve(Some("zh-CN"),Some("en-US")),Locale::ZhCn);}
+#[cfg(test)]mod tests{use super::*;#[test]fn system_variants_and_explicit_overrides(){assert_eq!(resolve(Some("auto"),Some("zh-TW")),Locale::ZhCn);assert_eq!(resolve(None,Some("en-GB")),Locale::En);assert_eq!(resolve(None,Some("zh_CN")),Locale::ZhCn);assert_eq!(resolve(None,Some("fr-FR")),Locale::En);assert_eq!(resolve(Some("en"),Some("zh-CN")),Locale::En);assert_eq!(resolve(Some("zh-CN"),Some("en-US")),Locale::ZhCn);}
 #[cfg(windows)]#[test]fn actual_windows_ui_language_is_reported(){let system=system_locale().expect("Windows UI language unavailable");assert!(!system.is_empty());println!("Windows user default UI language: {system}; resolved catalog: {}",resolve(Some("auto"),Some(&system)).code());}
 #[test]fn unknown_identifiers_remain_exact(){assert_eq!(text(Locale::ZhCn,"gpt-unknown"),"gpt-unknown");}
 #[test]fn all_notification_messages_are_translated(){for key in ["Codex quota recovered","All blocking windows are available.","Codex quota exhausted","Eligible work is waiting for real quota recovery.","Codex compatibility not verified","Automatic recovery is in safe mode. Run Doctor.","Weekly Codex quota is low","The 7-day window has 10% or less remaining.","Codex task waiting","A quota-stopped task is safely queued.","Codex thread resumed automatically","The original task was resumed after fresh safety checks.","Codex recovery needs attention","Automatic retries stopped. Review the task in Dashboard.","Natural Codex quota cycle completed","Real exhaustion, recovery, resumption and task completion were observed."]{assert_ne!(text(Locale::ZhCn,key),key);assert_eq!(text(Locale::En,key),key);}}}

@@ -25,7 +25,7 @@
 
 </div>
 
-**macOS 适配进度：** 已提供 [Apple Silicon 只读连接诊断](docs/macos.md)。原会话续跑尚未验证，当前没有 Mac 安装包。
+**macOS 内部开发版：** [Apple Silicon 构建与验证记录](docs/macos.md)。可在本机查看额度、最近会话和统计。原会话续跑尚未通过验证，未发布 Mac 预览版。
 
 ## 实际界面
 

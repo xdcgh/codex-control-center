@@ -1,0 +1,1 @@
+export function platformState(snapshot: {observationOnly?: boolean; mode: string; compatibility?: {verified: boolean}} | null, platform?: string): {mac: boolean; unavailable: boolean; recoveryAllowed: boolean; schedulingDisabled: boolean};

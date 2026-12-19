@@ -25,7 +25,7 @@
 
 </div>
 
-**macOS port:** [Read-only Apple Silicon diagnostics](docs/macos.md) are available from source. Original-thread continuation is not verified. No Mac installer is available yet.
+**macOS internal build:** [Apple Silicon build and validation](docs/macos.md) covers quota, recent session records and local analytics. Original-thread continuation is blocked; there is no public Mac preview.
 
 ## The actual app
 

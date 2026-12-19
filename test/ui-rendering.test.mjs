@@ -32,7 +32,9 @@ async function loadComponent() {
   fs.writeFileSync(path.join(dir, 'runtime.mjs'), runtime);
   const account = withExplicitExtension(await compile('ui/src/AccountActivity.tsx', 'AccountActivity.tsx'), 'i18n');
   fs.writeFileSync(path.join(dir, 'account.mjs'), account);
+  fs.writeFileSync(path.join(dir, 'mac-catalog.mjs'), withExplicitExtension(await compile('ui/src/MacSessionCatalog.tsx', 'MacSessionCatalog.tsx'), 'i18n'));
   return {
+    macCatalog: await import(pathToFileURL(path.join(dir, 'mac-catalog.mjs'))),
     module: await import(pathToFileURL(path.join(dir, 'comparison.mjs'))),
     thread: await import(pathToFileURL(path.join(dir, 'thread.mjs'))),
     runtime: await import(pathToFileURL(path.join(dir, 'runtime.mjs'))),
@@ -179,4 +181,25 @@ test('known activity missing-source reasons localize without translating unknown
  const known=renderToStaticMarkup(React.createElement(fixture.thread.ActivityDetails,{activity:{status:'Unavailable',reason:'event-source-stale-or-detached'}}));assert.match(known,/事件来源已过期或已脱离观测/);assert.doesNotMatch(known,/疑似无活动（启发式）/);
  const unknown=renderToStaticMarkup(React.createElement(fixture.thread.ActivityDetails,{activity:{status:'Unavailable',reason:'vendor-new-diagnostic-code'}}));assert.match(unknown,/vendor-new-diagnostic-code/);
  }finally{fixture.close();}
+});
+
+
+test('macOS metadata catalog renders bilingual read-only records without exposing private titles or identifiers', async () => {
+ const loaded=await loadComponent();
+ try {
+  const Component=loaded.macCatalog.default;
+  const catalog={status:'available',observedAt:1700000000000,items:[{threadId:'private-thread-id',title:'Sensitive title',modelId:'fixture-model',updatedAt:1700000000000}]};
+  for(const language of ['en','zh-CN']) {
+   loaded.i18n.setLocalePreferences({language});
+   const html=renderToStaticMarkup(React.createElement(Component,{catalog,privacy:true}));
+   assert.doesNotMatch(html,/Sensitive title|private-thread-id|<button|<input|<select/);
+   assert.match(html,/fixture-model/);
+   assert.match(html,language==='en'?/not live session status/:/不代表实时会话状态/);
+   const visible=renderToStaticMarkup(React.createElement(Component,{catalog,privacy:false}));
+   assert.match(visible,/Sensitive title/);
+  }
+  loaded.i18n.setLocalePreferences({language:'en'});
+  assert.match(renderToStaticMarkup(React.createElement(Component,{privacy:true})),/Session catalog unavailable/);
+  assert.match(renderToStaticMarkup(React.createElement(Component,{privacy:true,catalog:{...catalog,items:[]}})),/No recent session records/);
+ } finally {loaded.close();}
 });

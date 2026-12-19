@@ -1,7 +1,7 @@
 [package]
 name = "codex-control-center"
 version = "0.1.0"
-description = "Local-first Windows control center for Codex"
+description = "Local-first desktop control center for Codex"
 edition = "2021"
 license = "MIT"
 
@@ -18,6 +18,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "=0.4.45"
 tokio = { version = "1", features = ["net", "io-util", "io-std", "time", "sync", "rt-multi-thread"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 
 [profile.release]
 strip = true

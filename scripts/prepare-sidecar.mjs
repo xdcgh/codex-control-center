@@ -6,6 +6,7 @@ import { setDefaultResultOrder } from 'node:dns';
 setDefaultResultOrder('ipv4first');
 
 const root=path.resolve(import.meta.dirname,'..'),output=path.join(root,'.packaged');
+if(process.platform==='darwin'){const {prepareMacos}=await import('./prepare-macos-sidecar.mjs');console.log(JSON.stringify(await prepareMacos()));process.exit(0);}
 const PINNED_NODE='v24.21.0';
 if(process.version!==PINNED_NODE||process.platform!=='win32'||process.arch!=='x64')throw new Error(`packaging-requires-node-${PINNED_NODE}-windows-x64`);
 fs.mkdirSync(output,{recursive:true});

@@ -47,5 +47,66 @@ async fn server()->Result<(),()> {
    });
  }
 }
-#[cfg(not(windows))]
+#[cfg(target_os="macos")]
+async fn server()->Result<(),()> {
+ use tokio::net::UnixListener;
+ use std::os::{fd::AsRawFd,unix::fs::{MetadataExt,PermissionsExt,OpenOptionsExt,DirBuilderExt}};
+ let mut stdin=BufReader::new(tokio::io::stdin());let mut configure=String::new();stdin.read_line(&mut configure).await.map_err(|_|())?;
+ if configure.len()>65536{return Err(());}let config:Value=serde_json::from_str(&configure).map_err(|_|())?;
+ let pipe=config["pipe"].as_str().ok_or(())?.to_string();let token=config["token"].as_str().ok_or(())?.as_bytes().to_vec();
+ if token.len()!=64{return Err(());}
+ let uid=unsafe{libc::geteuid()};
+ let directory=format!("/tmp/codex-control-center-{}/global-owner-v1",uid);
+ if pipe!=format!("{}/owner.sock",directory){return Err(());}
+ let parent=std::path::Path::new(&directory).parent().ok_or(())?;
+ for dir in [parent,std::path::Path::new(&directory)] {
+   match std::fs::DirBuilder::new().mode(0o700).create(dir){Ok(())=>(),Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>(),Err(_)=>return Err(())}
+   let m=std::fs::symlink_metadata(dir).map_err(|_|())?;
+   if !m.is_dir()||m.uid()!=uid||m.mode()&0o777!=0o700{return Err(());}
+ }
+ let lockpath=format!("{}/owner.lock",directory);
+ let lock=std::fs::OpenOptions::new().read(true).write(true).create(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(lockpath).map_err(|_|())?;
+ let m=lock.metadata().map_err(|_|())?;
+ if !m.is_file()||m.uid()!=uid||m.mode()&0o777!=0o600{return Err(());}
+ if unsafe{libc::flock(lock.as_raw_fd(),libc::LOCK_EX|libc::LOCK_NB)}!=0{return Err(());}
+ // Without an independently proven stale owner, never remove an existing socket.
+ struct SocketGuard(String,u64);
+ impl Drop for SocketGuard {fn drop(&mut self){if let Ok(m)=std::fs::symlink_metadata(&self.0){if m.ino()==self.1{let _=std::fs::remove_file(&self.0);}}}}
+ let listener=UnixListener::bind(&pipe).map_err(|_|())?;
+ let _socket_guard=SocketGuard(pipe.clone(),std::fs::symlink_metadata(&pipe).map_err(|_|())?.ino());
+ std::fs::set_permissions(&pipe,std::fs::Permissions::from_mode(0o600)).map_err(|_|())?;
+ let writer=Arc::new(Mutex::new(tokio::io::stdout()));output(&writer,json!({"event":"ready","rejectRemoteClients":true})).await?;
+ let pending:Arc<Mutex<HashMap<u64,oneshot::Sender<Value>>>>=Arc::new(Mutex::new(HashMap::new()));
+ let incoming=pending.clone();
+ let shutdown=Arc::new(std::sync::atomic::AtomicBool::new(false));let shutdown_input=shutdown.clone();
+ tokio::spawn(async move{loop{let mut line=String::new();let read=stdin.read_line(&mut line).await;if read.is_err()||read.ok()==Some(0){shutdown_input.store(true,Ordering::Release);return;}if line.len()>16*1024*1024{shutdown_input.store(true,Ordering::Release);return;}if let Ok(value)=serde_json::from_str::<Value>(&line){if let Some(id)=value["brokerId"].as_u64(){if let Some(waiter)=incoming.lock().await.remove(&id){let _=waiter.send(value["response"].clone());}}}}});
+ let slots=Arc::new(Semaphore::new(8));let sequence=Arc::new(AtomicU64::new(0));
+ loop{
+   if shutdown.load(Ordering::Acquire){return Ok(());}
+   let (connection,_)=match tokio::time::timeout(Duration::from_millis(100),listener.accept()).await {Ok(result)=>result.map_err(|_|())?,Err(_)=>continue};
+   let mut peer_uid:libc::uid_t=0;let mut peer_gid:libc::gid_t=0;
+   if unsafe{libc::getpeereid(connection.as_raw_fd(),&mut peer_uid,&mut peer_gid)}!=0||peer_uid!=uid{continue;}
+   let permit=match slots.clone().try_acquire_owned(){Ok(p)=>p,Err(_)=>continue};
+   let token=token.clone();let writer=writer.clone();let pending=pending.clone();let sequence=sequence.clone();
+   tokio::spawn(async move{
+     let _permit=permit;let mut authenticated=false;let mut connection=BufReader::new(connection);
+     loop{
+       let line=match tokio::time::timeout(Duration::from_secs(if authenticated{30}else{10}),frame(&mut connection,65535)).await{Ok(Ok(line))=>line,_=>return};
+       let request:Value=match serde_json::from_str(&line){Ok(v)=>v,Err(_)=>return};
+       if !authenticated{
+         let supplied=request["params"]["token"].as_str().unwrap_or("").as_bytes();let mut diff=(supplied.len()!=token.len()) as u8;
+         for(index,expected)in token.iter().enumerate(){diff|=*expected^supplied.get(index).copied().unwrap_or(0);}
+         if request["method"]!="authenticate"||diff!=0{return;}
+         authenticated=true;let response=json!({"id":request["id"],"result":{"authenticated":true}}).to_string()+"\n";if connection.get_mut().write_all(response.as_bytes()).await.is_err(){return;}continue;
+       }
+       let id=sequence.fetch_add(1,Ordering::Relaxed)+1;let (send,receive)=oneshot::channel();pending.lock().await.insert(id,send);
+       if output(&writer,json!({"brokerId":id,"request":request})).await.is_err(){pending.lock().await.remove(&id);return;}
+       let response=match tokio::time::timeout(Duration::from_secs(35),receive).await{Ok(Ok(value))=>value,_=>{pending.lock().await.remove(&id);return;}};
+       let line=response.to_string()+"\n";if connection.get_mut().write_all(line.as_bytes()).await.is_err(){return;}
+     }
+   });
+ }
+}
+
+#[cfg(not(any(windows,target_os="macos")))]
 async fn server()->Result<(),()>{Err(())}

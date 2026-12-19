@@ -842,3 +842,8 @@ td small {
 .policy-editor{width:100%;min-height:300px;font-family:monospace;}
 .meter.unknown { background: repeating-linear-gradient(135deg,var(--border) 0 4px,transparent 4px 8px); }
 .meter.unknown > i { display: none; }
+
+/* Disabled recovery remains readable in macOS WebKit. */
+fieldset.recovery-controls { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+fieldset.panel.recovery-controls { padding: 24px; }
+.recovery-controls:disabled button, .recovery-controls:disabled input, .recovery-controls:disabled select { opacity: .55; cursor: not-allowed; }

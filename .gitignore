@@ -18,3 +18,5 @@ auth.json
 src-tauri/resources/
 src-tauri/gen/
 .packaged/
+.DS_Store
+._*

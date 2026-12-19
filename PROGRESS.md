@@ -2,9 +2,7 @@
 
 ## macOS compatibility checkpoint — 2026-12-19
 
-Apple Silicon discovery and read-only checks are working. Original-owner
-continuation is **blocked**, not a completed port. See [macOS evidence and
-next gate](docs/macos.md). The Windows release below is unchanged.
+The arm64 INTERNAL app now runs with bundled Node and a per-user Unix broker. Both ZIP and DMG copies were checked locally. Menu and lifecycle checks, results and remaining blockers are recorded in [macOS evidence](docs/macos.md). Original-owner continuation is **blocked**; there is no public Mac release. The Windows release below is unchanged.
 
 ## Windows preview
 

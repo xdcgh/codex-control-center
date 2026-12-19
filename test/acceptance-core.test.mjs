@@ -100,7 +100,7 @@ function makeRig({ ids = [THREAD], execute = true, settings = {}, requestHook, s
     async close() {},
   };
   const createCore = () => new ControlCenterCore({
-    adapter, store, now: () => now, execute,
+    platform:'win32', adapter, store, now: () => now, execute,
     settings: { autoResume: true, ...settings },
   });
   core = createCore();

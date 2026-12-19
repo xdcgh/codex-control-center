@@ -22,8 +22,8 @@ function rig({ execute=true, goal=false, settings={},natural=false }={}) {
   }};
   const adapter={desktop,account,source:'simulated-test-fixture',compatibility:{verified:true,cliVersion:'fixture'},connect:async()=>{},readQuota:async()=>{polls++;return quota;}, listThreads:()=>[THREAD],isEligible:()=>true,snapshot:desktop.snapshot,unfollow:()=>{},verifyWriteSafety:()=>{},probeCompatibility:()=>{},close:async()=>{} };
   const recorder=natural?new NaturalCycleRecorder({store,now:()=>now}):undefined;
-  let core=new ControlCenterCore({adapter,store,recorder,now:()=>now,execute,settings:{autoResume:true,...settings}});
-  return{store,adapter,writes,recorder,get core(){return core},get polls(){return polls},time:n=>now=n,quota:q=>quota=q,state:s=>state=s,restart:()=>{core=new ControlCenterCore({adapter,store,recorder,now:()=>now,execute});},async enroll(){await core.tick();state=task({goalStatus:goal?'usageLimited':undefined});now+=10000;await core.tick();},close(){store.close()}};
+  let core=new ControlCenterCore({platform:'win32',adapter,store,recorder,now:()=>now,execute,settings:{autoResume:true,...settings}});
+  return{store,adapter,writes,recorder,get core(){return core},get polls(){return polls},time:n=>now=n,quota:q=>quota=q,state:s=>state=s,restart:()=>{core=new ControlCenterCore({platform:'win32',adapter,store,recorder,now:()=>now,execute});},async enroll(){await core.tick();state=task({goalStatus:goal?'usageLimited':undefined});now+=10000;await core.tick();},close(){store.close()}};
 }
 
 test('live quota recovery fires at the next 10-second check, with independent 60-second history',async()=>{
@@ -75,4 +75,27 @@ test('reserve retains five-hour priority when weekly remaining is lower',async()
 
 test('current Goal display fields come from the snapshot and omit objective and identity',async()=>{
  const r=rig({execute:false,goal:true}),calls=[];try{r.core.observability={call:async(method,metadata)=>{if(method==='observe-turn')calls.push(metadata)}};const state=task({status:'inProgress',goalStatus:'active'});Object.assign(state.threadGoal,{objective:'PRIVATE_OBJECTIVE',tokenBudget:null,tokensUsed:321,timeUsedSeconds:42,updatedAt:NOW/1000});state.gitInfo={originUrl:'https://user:SECRET@example.test/project.git?token=SECRET'};r.state(state);await r.core.tick();const goal=r.core.snapshot().tasks[0].currentGoal;assert.equal(goal.tokensUsed,321);assert.equal(goal.tokenBudget,null);assert.equal(goal.tokenBudgetState,'not-provided');assert.equal(goal.timeUsedSeconds,42);assert.equal(goal.updatedAt,NOW);assert.equal(JSON.stringify(goal).includes('PRIVATE_OBJECTIVE'),false);assert.equal(calls.at(-1).repository,'https://example.test/project.git');delete state.threadGoal;r.state(state);r.time(NOW+10000);await r.core.tick();assert.equal(r.core.snapshot().tasks[0].currentGoal.presence,'unavailable');state.threadGoal=null;r.state(state);r.time(NOW+20000);await r.core.tick();assert.equal(r.core.snapshot().tasks[0].currentGoal.presence,'none');}finally{r.close();}
+});
+
+test('macOS hard gate disables persisted execution and rejects manual writes',async()=>{
+ const r=rig();try{
+ const core=new ControlCenterCore({adapter:r.adapter,store:r.store,execute:true,platform:'darwin'});
+ assert.equal(core.execute,false);assert.equal(core.snapshot().observationOnly,true);
+ assert.equal(core.settings.autoResume,false);
+ assert.throws(()=>core.setSettings({autoResume:true}),/macos-observation-only/);
+ await assert.rejects(core.resumeNow(THREAD),/macos-observation-only/);
+ assert.throws(()=>core.assertThreadEnabled(THREAD),/macos-observation-only/);
+ await core.tick();assert.equal(r.writes.length,0);
+ core.setSettings({reservePercent:15});assert.equal(core.settings.reservePercent,15);
+ }finally{r.close();}
+});
+
+test('macOS observation keeps quota/history/statistics polling without duplicate polls',async()=>{
+ const r=rig();try{
+ const core=new ControlCenterCore({adapter:r.adapter,store:r.store,execute:true,platform:'darwin',now:()=>NOW});
+ await Promise.all([core.tick(),core.tick(),core.pollQuota(),core.pollQuota()]);
+ assert.equal(r.polls,1);assert.equal(r.store.queryQuotaHistory().length,2);
+ assert.equal(r.writes.length,0);assert.equal(core.nextQuotaPollAt,NOW+10000);
+ assert.equal(core.nextScanAt,NOW+60000);
+ }finally{r.close();}
 });

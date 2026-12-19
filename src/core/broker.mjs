@@ -18,7 +18,11 @@ function protectDirectory(directory) {
       execFileSync(path.join(process.env.SystemRoot,'System32/icacls.exe'),[directory,'/inheritance:r','/grant:r',`*${sid}:(OI)(CI)F`,'*S-1-5-18:(OI)(CI)F','/deny','*S-1-5-2:(OI)(CI)F'],{windowsHide:true,stdio:'ignore',timeout:20000});
       return sid;
     } catch { throw new Error('broker-user-acl-unavailable'); }
-  } else fs.chmodSync(directory,0o700);
+  } else {
+    const stat=fs.lstatSync(directory);
+    if (!stat.isDirectory() || stat.uid!==process.getuid()) throw new Error('broker-directory-not-owned');
+    fs.chmodSync(directory,0o700);
+  }
 }
 
 export async function startBroker({stateDirectory,route,timeoutMs=10000,nativeBin,onFatal=()=>{},production=false,singletonScope='global-owner-v1'}) {
@@ -26,7 +30,8 @@ export async function startBroker({stateDirectory,route,timeoutMs=10000,nativeBi
   const descriptorPath=path.join(directory,'owner.json');
   const token=randomBytes(32).toString('hex');
   const hash=createHash('sha256').update(production&&identity?`production-owner:${identity}:${singletonScope}`:path.resolve(stateDirectory).toLowerCase()).digest('hex').slice(0,24);
-  const pipe=process.platform==='win32'?`\\\\.\\pipe\\codex-control-center-${hash}`:path.join(directory,'owner.sock');
+  const pipe=process.platform==='darwin'&&(production||nativeBin)?`/tmp/codex-control-center-${process.getuid()}/global-owner-v1/owner.sock`:process.platform==='win32'?`\\\\.\\pipe\\codex-control-center-${hash}`:path.join(directory,'owner.sock');
+  if(process.platform==='darwin'&&production&&!nativeBin)throw new Error('native-broker-helper-required');
   if(nativeBin)return startNativeBroker({nativeBin,pipe,token,descriptorPath,route,onFatal});
   const expected=Buffer.from(token,'hex');const clients=new Set();let closed=false;
   if(process.platform!=='win32'&&fs.existsSync(pipe))fs.unlinkSync(pipe);
@@ -67,13 +72,15 @@ export async function startBroker({stateDirectory,route,timeoutMs=10000,nativeBi
 }
 
 async function startNativeBroker({nativeBin,pipe,token,descriptorPath,route,onFatal}) {
- if(process.platform!=='win32'||!path.isAbsolute(nativeBin)||!fs.existsSync(nativeBin))throw new Error('native-broker-helper-unavailable');
+ if(process.platform==='darwin'&&fs.existsSync(pipe))throw new Error('native-broker-endpoint-exists-no-stale-proof');
+ if(!['win32','darwin'].includes(process.platform)||!path.isAbsolute(nativeBin)||!fs.existsSync(nativeBin))throw new Error('native-broker-helper-unavailable');
  const child=spawn(nativeBin,['--pipe-broker-helper'],{windowsHide:true,stdio:['pipe','pipe','ignore']});
  let buffer='',closed=false,ready=false;
  await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>{child.kill();reject(new Error('native-broker-helper-timeout'));},10000);
    child.on('error',()=>{clearTimeout(timer);reject(new Error('native-broker-helper-failed'));});
    child.on('exit',()=>{clearTimeout(timer);if(!ready)reject(new Error('native-broker-helper-failed'));else if(!closed)onFatal();});
+   child.stdout.setEncoding('utf8');
    child.stdout.on('data',bytes=>{
      buffer+=bytes.toString('utf8');if(buffer.length>1024*1024){child.kill();return;}let index;
      while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);let message;try{message=JSON.parse(line);}catch{child.kill();return;}
@@ -84,6 +91,7 @@ async function startNativeBroker({nativeBin,pipe,token,descriptorPath,route,onFa
    child.stdin.on('error',()=>{});
    child.stdin.write(JSON.stringify({pipe,token})+'\n');
  });
- atomicWrite(descriptorPath,{schemaVersion:1,transport:'local-named-pipe',rejectRemoteClients:true,pipe,token,pid:process.pid});
+ atomicWrite(descriptorPath,{schemaVersion:1,transport:process.platform==='darwin'?'local-unix-socket':'local-named-pipe',rejectRemoteClients:true,pipe,token,pid:process.pid});
+ if(process.platform==='darwin')fs.chmodSync(descriptorPath,0o600);
  return{descriptorPath,async close(){if(closed)return;closed=true;child.stdin.end();await new Promise(resolve=>{if(child.exitCode!==null)return resolve();const timer=setTimeout(()=>{child.kill();resolve();},1500);child.once('exit',()=>{clearTimeout(timer);resolve();});});try{const descriptor=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));if(descriptor.token===token)fs.unlinkSync(descriptorPath);}catch{}}};
 }

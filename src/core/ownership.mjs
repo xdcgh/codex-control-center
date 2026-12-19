@@ -14,6 +14,9 @@ export function resolveOwnerAnchor({profile=os.homedir(),create=false}={}) {
       if(path.resolve(physical).toLowerCase()!==path.resolve(directory).toLowerCase())throw new Error('owner-anchor-canonical-path-mismatch');
     }else if(create){fs.mkdirSync(directory,{mode:0o700});created.add(directory);}
   }
+  if(process.platform==='darwin')for(const directory of [base,anchor]){
+    if(fs.existsSync(directory)){const stat=fs.lstatSync(directory);if(stat.uid!==process.getuid()||(stat.mode&0o077)!==0)throw new Error('owner-anchor-private-directory-required');}
+  }
   if(process.platform==='win32'&&fs.existsSync(base)){
     const powershell=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');
     const script=path.resolve(import.meta.dirname,'../../scripts/Check-OwnerAnchor.ps1');

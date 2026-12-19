@@ -29,6 +29,7 @@ try {
   const configPath = argument('--config')??process.env.CODEX_CONTROL_CENTER_CONFIG??defaultConfig;
   if (!configPath) throw new Error('core-config-required');
   const config = JSON.parse(fs.readFileSync(configPath,'utf8'));
+  if(process.platform==='darwin'&&args.includes('--execute'))throw new Error('macos-observation-only');
   if (![config.codexBin, config.codexHome, config.asarPath, config.stateDirectory].every(p => typeof p === 'string' && path.isAbsolute(p))) throw new Error('invalid-core-config');
   const ownerDescriptor=path.join(config.stateDirectory,'broker','owner.json');
   if(command==='database-recover'){if(!argument('--backup'))throw new Error('database-recovery-backup-required');output(recoverOffline({config,backupFile:argument('--backup'),confirmed:args.includes('--confirm')}));}
@@ -60,6 +61,7 @@ try {
       core.observability=observability;
       const route=createRouter({core,store,adapter,observability,recorder,shutdown:finish});
       const nativeBin=process.env.CODEX_CONTROL_CENTER_BROKER_HELPER??config.nativeBrokerBin;
+      if(process.platform==='darwin'&&!nativeBin)throw new Error('native-broker-helper-required-for-observation');
       if(args.includes('--execute')&&!nativeBin)throw new Error('native-broker-helper-required-for-execution');
       broker=await startBroker({stateDirectory:config.stateDirectory,route,nativeBin,onFatal:finish,production:true});
       // Quota checks continue independently while slow desktop thread reads are pending.

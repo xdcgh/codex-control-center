@@ -13,7 +13,13 @@ import "./style.css";
 import { quotaMetrics } from './quota-metrics.mjs';
 import PricingSettings from './PricingSettings';
 import ThreadDetails, {ActivityStatus,type Activity,type CurrentGoal} from './ThreadDetails';
+import MacSessionCatalog, {type MacCatalog} from './MacSessionCatalog';
 import AccountActivity from './AccountActivity';
+
+import { platformState } from './platform-state.mjs';
+const platform = typeof navigator === "undefined" ? "" : navigator.platform;
+const isMacOS = platformState(null, platform).mac;
+const recoveryAllowed = (s: Snapshot | null) => platformState(s, platform).recoveryAllowed;
 
 type WindowQuota = {
   durationMinutes: number;
@@ -51,6 +57,8 @@ type Task = {
   repository?:string|null;currentTurnId?:string|null;currentTurnStatus?:string|null;turnStartedAt?:number|null;turnEndedAt?:number|null;modelContextWindow?:number|null;collaborationMode?:string|null;runtimeType?:string|null;runtimeFlags?:string[];metadataSource?:string;nextRecoveryCheckAt?:number;quotaAttribution?:{status:string;reason:string};
 };
 type Snapshot = {
+  observationOnly?: boolean;
+  macCatalog?: MacCatalog;
   mode: string;
   settings: {
     autoResume: boolean;
@@ -210,12 +218,13 @@ function App() {
   }, [prefs, view, small]);
   const quota = (minutes: number) =>
     s?.quota?.windows?.find((w) => w.durationMinutes === minutes);
-  const running = s?.tasks.filter(
+  const sessionUnavailable = platformState(s, platform).unavailable;
+  const running = sessionUnavailable ? undefined : s?.tasks.filter(
     (t) =>
       t.phase === "watching" &&
       ["running", "continuation-accepted"].includes(t.reason),
   ).length;
-  const waiting = s?.tasks.filter((t) => t.phase === "waitingQuota").length;
+  const waiting = sessionUnavailable ? undefined : s?.tasks.filter((t) => t.phase === "waitingQuota").length;
   const open = (label: string) => invoke("show_window", { label });
   if (small)
     return (
@@ -249,6 +258,7 @@ function App() {
               label={minutes === 300 ? "5h" : "7d"}
             />
           ))}
+          {sessionUnavailable && <p className="caption" role="status">{t("Original session state unavailable")}</p>}
           <div className="mini-counts">
             <span>
               <b>{number(running)}</b> {t("Running")}
@@ -257,7 +267,7 @@ function App() {
               <b>{number(waiting)}</b> {t("Waiting")}
             </span>
           </div>
-          <p className="caption ellipsis">{s?.tasks.find(t=>t.phase==='watching')?.modelId??t("Model unavailable")} {t("· Turn output: Unavailable")}</p>
+          <p className="caption ellipsis">{(!sessionUnavailable ? s?.tasks.find(t=>t.phase==='watching')?.modelId : null)??t("Model unavailable")} {t("· Turn output: Unavailable")}</p>
           {prefs?.widgetExpanded || view === "compact" ? (
             <>
               <p className="caption">
@@ -267,10 +277,10 @@ function App() {
                 {t("7d reset in")} {countdown(quota(10080)?.resetsAt, now)}
               </p>
               <p className="mini-task">
-                {s?.tasks.find((t) => t.phase === "watching")?.modelId ??
+                {(!sessionUnavailable ? s?.tasks.find((t) => t.phase === "watching")?.modelId : null) ??
                   t("Model unavailable")}
               </p>
-              {!prefs?.privacy && s?.tasks[0]?.title && (
+              {!sessionUnavailable && !prefs?.privacy && s?.tasks[0]?.title && (
                 <p className="caption ellipsis">{s.tasks[0].title}</p>
               )}
               <span className="quality">{t("Token rate: Unavailable")}</span>
@@ -392,7 +402,8 @@ function App() {
             </span>
           </div>
           {error && <div className="banner error">{errorText(error)}</div>}
-          {s?.compatibility && !s.compatibility.verified && (
+          {isMacOS && !recoveryAllowed(s) && <div className="banner warning" role="status">{t("macOS internal preview: read-only monitoring. Automatic and manual recovery are unavailable until original-owner continuation is verified. Local preferences and statistics remain available.")}</div>}
+          {!isMacOS && s?.compatibility && !s.compatibility.verified && (
             <div className="banner warning">
               {t("Compatibility not verified. Quota monitoring continues; automatic recovery is in safe mode.")}
             </div>
@@ -413,7 +424,7 @@ function App() {
                 <Metric
                   label={t("Running threads")}
                   value={number(running)}
-                  note={t("Observed in Codex Desktop")}
+                  note={t(sessionUnavailable ? "Original session state unavailable" : "Observed in Codex Desktop")}
                 />
                 <Metric
                   label={t("Waiting for quota")}
@@ -639,6 +650,9 @@ function ThreadList({
   action: (fn: () => Promise<unknown>) => Promise<void>;
   compact?: boolean;
 }) {
+  if (platformState(s, platform).unavailable) return compact
+    ? <div className="empty" role="status"><h3>{t("Original session state unavailable")}</h3><p>{t("Original-owner live task coverage is unavailable. Local statistics and account quota remain available; cached tasks are not live status.")}</p></div>
+    : <MacSessionCatalog catalog={s?.macCatalog} privacy={prefs?.privacy??true}/>;
   const displayed=(compact?tasks.filter(task=>task.phase!=='inactive'):[...tasks]).sort((a,b)=>{const order=['watching','dispatching','waitingQuota','needsUser','needsAttention','inactive'];return order.indexOf(a.phase)-order.indexOf(b.phase)||(b.lastActivityAt??0)-(a.lastActivityAt??0);});
   if (!displayed.length)
     return (
@@ -695,7 +709,7 @@ function ThreadList({
             {(task.activity?.status==='ObservedPendingRequest'||task.activity?.status==='ObservedExecuting'||task.activity?.status==='Stale')&&<ActivityStatus activity={task.activity}/>}
             {task.activity?.heuristic?.status==='HeuristicSuspectedInactivity'&&<span className="quality">{t("Suspected inactivity (heuristic)")}</span>}
             {!compact && (
-              <>
+              <fieldset className="recovery-controls" disabled={s?.observationOnly===true}>
                 <span className="quality">
                   {task.policy.neverAutoResume?t("Automatic recovery forbidden"):task.policy.manualPaused?t("Automatic recovery paused"):!task.policy.autoResume?t("Automatic recovery off"):!task.policy.allowAutomaticStart?t("Automatic starts blocked"):t("Automatic recovery allowed")}
                 </span>
@@ -750,7 +764,7 @@ function ThreadList({
                     disabled={
                       task.phase !== "waitingQuota" ||
                       !s?.quota?.ready ||
-                      s.mode !== "execute"
+                      !recoveryAllowed(s)
                     }
                     onClick={() =>
                       void action(() =>
@@ -776,7 +790,7 @@ function ThreadList({
                   </button>
                 </div>
                 <details className="thread-policy-details"><summary>{t("Recovery policy")}</summary><label>{t("Allow automatic start")} <input type="checkbox" checked={task.policy.allowAutomaticStart} onChange={e=>void action(()=>request('thread/policy',{threadId:task.threadId,update:{allowAutomaticStart:e.target.checked}}))}/></label><label>{t("Max retries")} <input type="number" min="1" defaultValue={task.policy.maxRetries} onBlur={e=>void action(()=>request('thread/policy',{threadId:task.threadId,update:{maxRetries:Number(e.target.value)}}))}/></label><label>{t("Cooldown seconds")} <input type="number" min="0" defaultValue={task.policy.cooldownSeconds} onBlur={e=>void action(()=>request('thread/policy',{threadId:task.threadId,update:{cooldownSeconds:Number(e.target.value)}}))}/></label><label>{t("Queue order")} <input type="number" defaultValue={task.policy.order} onBlur={e=>void action(()=>request('thread/policy',{threadId:task.threadId,update:{order:Number(e.target.value)}}))}/></label></details>
-              </>
+              </fieldset>
             )}
           </div>
         </article>
@@ -969,7 +983,7 @@ function Settings({
     action(() => request("settings/update", { [key]: value }));
   return (
     <div className="settings-grid">
-      <section className="panel">
+      <fieldset className="panel recovery-controls" disabled={platformState(s, platform).schedulingDisabled}>
         <h2>{t("Recovery & scheduling")}</h2>
         <Setting
           title={t("Automatic recovery")}
@@ -1056,13 +1070,13 @@ function Settings({
             onBlur={(e) => void set("cooldownSeconds", Number(e.target.value))}
           />
         </Setting>
-      </section>
+      </fieldset>
       <section className="panel">
         <h2>{t("Desktop preferences")}</h2>
         <Setting title={t("Language")} detail={t("Apply immediately to all windows, tray and notifications")}><select value={prefs?.language??"auto"} onChange={e=>void preference({language:e.target.value as Prefs["language"]})}><option value="auto">{t("Automatic (system language)")}</option><option value="zh-CN">中文</option><option value="en">English</option></select></Setting>
         <Setting
-          title={t("Start with Windows")}
-          detail={t("Start the tray app at login")}
+          title={t(isMacOS ? "Start at login" : "Start with Windows")}
+          detail={t(isMacOS ? "Show the menu bar app when you log in" : "Start the tray app at login")}
         >
           <input
             type="checkbox"
@@ -1094,7 +1108,7 @@ function Settings({
           />
         </Setting>
         <Setting
-          title={t("Windows notifications")}
+          title={t(isMacOS ? "macOS notifications" : "Windows notifications")}
           detail={t("Meaningful state changes; no repeat every poll")}
         >
           <input
@@ -1106,7 +1120,7 @@ function Settings({
           />
         </Setting>
         <button disabled={notificationBusy} onClick={()=>void action(async()=>{setNotificationBusy(true);setNotificationResult(null);try{const sent=await invoke<boolean>("send_test_notification");setNotificationResult(sent?"sent":"disabled");}finally{setNotificationBusy(false);}})}>{t("Send test notification")}</button>
-        {notificationResult&&<p className="caption" role="status">{notificationResult==="sent"?t("Test notification submitted to Windows. This is not a recovery event."):t("Notifications are disabled. No test notification was sent.")}</p>}
+        {notificationResult&&<p className="caption" role="status">{notificationResult==="sent"?t(isMacOS ? "Test notification submitted to macOS. This is not a recovery event." : "Test notification submitted to Windows. This is not a recovery event."):t("Notifications are disabled. No test notification was sent.")}</p>}
         {Object.entries({quotaExhausted:t("Quota exhausted"),taskWaiting:t("Task waiting"),quotaRecovered:t("Quota recovered"),threadResumed:t("Thread auto resumed"),resumeFailed:t("Resume failed / needs attention"),unknownVersion:t("Unknown Codex version"),weeklyLow:t("Weekly quota low"),naturalCycle:t("Completed natural cycle")}).map(([key,title])=><Setting key={key} title={title} detail={t("Notify once on meaningful evidence changes")}><input type="checkbox" disabled={prefs?.notifications===false} checked={prefs?.notificationTypes?.[key]??true} onChange={e=>void preference({notificationTypes:{...prefs?.notificationTypes,[key]:e.target.checked}})}/></Setting>)}
         <Setting title={t("Widget opacity")} detail={t("Compact status transparency")}>
           <input
@@ -1142,7 +1156,7 @@ function Settings({
           />
         </Setting>
         <p className="caption">
-          {t("Closing a window hides it to the tray. Use the tray menu to exit the UI or stop the background service.")}
+          {t(isMacOS ? "Close to keep monitoring in the menu bar. Press ⌘Q to stop the control center and its background service." : "Closing a window hides it to the tray. Use the tray menu to exit the UI or stop the background service.")}
         </p>
       </section>
       <section className="panel">

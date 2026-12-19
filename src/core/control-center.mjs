@@ -1,3 +1,4 @@
+import { readMacCatalog } from './mac-catalog.mjs';
 import { createHmac,randomBytes } from 'node:crypto';
 import { WatchdogEngine } from '../engine.mjs';
 import { assess, quotaStatus, isUuid, goalIdentity, latestTurn } from '../policy.mjs';
@@ -40,11 +41,14 @@ export function validateSettings(value) {
 const defaults = s => ({ autoResume: true, allowAutomaticStart: true, neverAutoResume: false, manualPaused: false, priority: 2, order: 0, maxRetries: s.maxRetries, cooldownSeconds: s.cooldownSeconds, retryCount: 0, nextAttemptAt: 0 });
 
 export class ControlCenterCore {
-  constructor({ adapter, store, settings = {}, now = Date.now, execute = false,recorder,observability }) {
+  constructor({ adapter, store, settings = {}, now = Date.now, execute = false,recorder,observability,platform = process.platform }) {
+    this.observationOnly = platform === 'darwin';
+    execute = this.observationOnly ? false : execute;
     Object.assign(this, { adapter, store, now, execute });
     this.recorder=recorder;
     this.observability=observability;
     this.settings = validateSettings(store.getSetting('core-settings', settings));
+    if(this.observationOnly)this.settings = {...this.settings,autoResume:false};
     store.setSetting('core-settings',this.settings);
     this.nextQuotaPollAt = 0; this.nextScanAt = 0; this.polling = null; this.nextHistorySampleAt = store.getSetting('next-history-sample-at', 0); this.nextCompatibilityAt = 0;
     this.quota = null; this.lastQuotaPollAt = null; this.lastError = null; this.errorCount = 0; this.active = new Set();this.manualResumes=new Set(); this.stopped = false; this.ticking = false;
@@ -65,6 +69,7 @@ export class ControlCenterCore {
     if (this.settings.autoResume) store.setSetting('enrollment-since', this.enrollmentSince);
   }
   setSettings(update) {
+    if(this.observationOnly && update?.autoResume===true)throw new Error('macos-observation-only');
     if(update?.autoResume===true&&this.requiresRecoveryReview())throw new Error('database-recovery-review-required');
     const next = validateSettings({ ...this.settings, ...update });
     if (!this.settings.autoResume && next.autoResume) { this.enrollmentSince = this.now(); this.store.setSetting('enrollment-since', this.enrollmentSince); }
@@ -96,6 +101,7 @@ export class ControlCenterCore {
   requiresRecoveryReview(){return this.store.getSetting('database-recovery',{})?.requiresReview===true;}
   threadEnabled(id) { const p=this.policy(id); return p.autoResume && p.allowAutomaticStart && !p.manualPaused && !p.neverAutoResume; }
   assertThreadEnabled(id) {
+    if(this.observationOnly)throw new Error('macos-observation-only');
     if(this.requiresRecoveryReview())throw new Error('database-recovery-review-required');
     const p = this.policy(id);
     if(this.manualResumes.has(id)&&!this.stopped)return;
@@ -149,6 +155,11 @@ export class ControlCenterCore {
     try {
       if (this.now() >= this.nextCompatibilityAt) { this.adapter.probeCompatibility(); this.nextCompatibilityAt = this.now() + 60000; }
       await this.pollQuota();
+      if(this.observationOnly){
+        this.macCatalog=readMacCatalog(this.adapter.config?.codexHome,this.now());
+        this.nextScanAt=this.now()+60000;
+        return this.snapshot();
+      }
       if (this.lastError && !this.quota?.known) { this.nextScanAt=this.nextQuotaPollAt; return this.snapshot(); }
       const ids = new Set(await this.adapter.listThreads(this.now()));
       for (const [id,r] of Object.entries(this.engine.state.records)) if (r.failureTurnId) ids.add(id);
@@ -259,7 +270,7 @@ export class ControlCenterCore {
     } finally { this.active.delete(record.threadId); this.adapter.unfollow?.(record.threadId); }
   }
   snapshot() {
-    return { mode: this.execute ? 'execute' : 'observe', settings: this.settings, compatibility: this.adapter.compatibility, quota: this.quota,adapter:this.adapter.source,database:{schemaVersion:this.store.db?.prepare('PRAGMA user_version').get().user_version??null,recovery:this.store.getSetting('database-recovery',{}),requiresReview:this.requiresRecoveryReview()},
+    return { ...(this.observationOnly?{macCatalog:this.macCatalog??{status:'unavailable',observedAt:this.now(),items:[],source:'local-state-sqlite',realtime:false}}:{}), observationOnly:this.observationOnly, executionBlockedReason:this.observationOnly?'macos-original-owner-write-unverified':null, mode: this.execute ? 'execute' : 'observe', settings: this.settings, compatibility: this.adapter.compatibility, quota: this.quota,adapter:this.adapter.source,database:{schemaVersion:this.store.db?.prepare('PRAGMA user_version').get().user_version??null,recovery:this.store.getSetting('database-recovery',{}),requiresReview:this.requiresRecoveryReview()},
       lastQuotaPollAt: this.lastQuotaPollAt, nextQuotaPollAt: this.nextQuotaPollAt, nextHistorySampleAt: this.nextHistorySampleAt, lastError: this.lastError,
       tasks: Object.values(this.engine.state.records).map(r => ({ ...r, activity:this.activityForSnapshot(r),policy: this.policy(r.threadId),nextRecoveryCheckAt:this.nextQuotaPollAt,tokenUsage:{status:'Available through separate observed analytics ledgers; not a reconciled global consumption total',source:'local-session-log'} })), activeResumes: this.active.size };
   }
@@ -271,6 +282,7 @@ export class ControlCenterCore {
     return occupied;
   }
   async resumeNow(id) {
+    if(this.observationOnly)throw new Error('macos-observation-only');
     if(this.requiresRecoveryReview())throw new Error('database-recovery-review-required');
     if(!isUuid(id))throw new Error('invalid-thread-id');
     this.recorder?.onManualAction({threadId:id,action:'resume-now',observedAt:this.now()});

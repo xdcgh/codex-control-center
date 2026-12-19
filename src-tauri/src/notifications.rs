@@ -12,7 +12,7 @@ impl Planner{
  pub fn plan(&mut self,previous:Option<&Value>,current:&Value,events:&[Value],natural:Option<&Value>)->Vec<Notice>{
   let mut out=Vec::new();
   if let Some(old)=previous{
-   if old["quota"]["ready"]==false&&current["quota"]["ready"]==true{self.add(&mut out,"quotaRecovered",current["lastQuotaPollAt"].to_string(),"Codex quota recovered","All blocking windows are available.");}
+   if old["quota"]["known"]==true&&current["quota"]["known"]==true&&old["quota"]["ready"]==false&&current["quota"]["ready"]==true{self.add(&mut out,"quotaRecovered",current["lastQuotaPollAt"].to_string(),"Codex quota recovered","All blocking windows are available.");}
    if old["quota"]["ready"]==true&&current["quota"]["ready"]==false&&current["quota"]["known"]==true{self.add(&mut out,"quotaExhausted",current["lastQuotaPollAt"].to_string(),"Codex quota exhausted","Eligible work is waiting for real quota recovery.");}
   }
   if current["compatibility"]["verified"]==false&&current["compatibility"]["status"]!="not-probed"{self.add(&mut out,"unknownVersion",format!("{}:{}:{}",current["compatibility"]["cliVersion"],current["compatibility"]["desktopVersion"],current["compatibility"]["status"]),"Codex compatibility not verified","Automatic recovery is in safe mode. Run Doctor.");}
@@ -49,4 +49,17 @@ impl Planner{
  #[test]fn actual_transitions_and_events_are_not_repeated(){let mut planner=Planner::default();let ready=json!({"quota":{"ready":true,"known":true},"compatibility":{"verified":true},"lastQuotaPollAt":1});assert!(planner.plan(None,&ready,&[json!({"id":1,"event":"auto-resumed"})],None).is_empty());let limited=json!({"quota":{"ready":false,"known":true},"compatibility":{"verified":true},"lastQuotaPollAt":2});let events=vec![json!({"id":2,"event":"auto-resumed","details":{"manual":false}})];let notices=planner.plan(Some(&ready),&limited,&events,None);assert_eq!(notices.len(),2);assert!(planner.plan(Some(&limited),&limited,&events,None).is_empty());}
  #[test]fn pending_or_simulated_natural_reports_never_notify_completion(){let mut planner=Planner::default();let current=json!({"compatibility":{"verified":true}});for status in ["INCOMPLETE","SIMULATED","UNKNOWN"]{let report=json!({"json":{"schemaVersion":1,"status":status,"cycles":[{"cycleFingerprint":"unit-pending","status":status,"episode":{"status":"PASS"},"goalOutcome":"PENDING"}]}});assert!(planner.plan(None,&current,&[],Some(&report)).is_empty());}let pass=json!({"json":{"schemaVersion":1,"status":"PASS","cycles":[{"cycleFingerprint":"unit-completed","status":"PASS","goalOutcome":"COMPLETED"}]}});assert_eq!(planner.plan(None,&current,&[],Some(&pass)).len(),1);assert!(planner.plan(None,&current,&[],Some(&pass)).is_empty());}
  #[test]fn a_completed_cycle_notifies_once_even_when_historical_cycles_failed(){let mut planner=Planner::default();let current=json!({"compatibility":{"verified":true}});let mixed=json!({"json":{"schemaVersion":1,"status":"FAIL","cycles":[{"cycleFingerprint":"old-failed","status":"FAIL"},{"cycleFingerprint":"new-completed","status":"PASS","goalOutcome":"COMPLETED"},{"cycleFingerprint":"still-pending","status":"INCOMPLETE","episode":{"status":"PASS"},"goalOutcome":"PENDING"},{"cycleFingerprint":"simulated","status":"SIMULATED"}]}});let notices=planner.plan(None,&current,&[],Some(&mixed));assert_eq!(notices.len(),1);assert_eq!(notices[0].kind,"naturalCycle");assert!(planner.plan(None,&current,&[],Some(&mixed)).is_empty());let later=json!({"json":{"schemaVersion":1,"status":"INCOMPLETE","cycles":[{"cycleFingerprint":"new-completed","status":"PASS"},{"cycleFingerprint":"second-completed","status":"PASS"}]}});assert_eq!(planner.plan(None,&current,&[],Some(&later)).len(),1);}
+}
+
+#[cfg(test)]mod connectivity_tests {
+ use super::*;use serde_json::json;
+ #[test]fn reconnecting_from_unknown_quota_is_not_recovery(){
+  let mut planner=Planner::default();
+  let offline=json!({"quota":{"known":false,"ready":false},"compatibility":{"verified":true}});
+  let ready=json!({"quota":{"known":true,"ready":true},"compatibility":{"verified":true},"lastQuotaPollAt":3});
+  assert!(planner.plan(Some(&offline),&ready,&[],None).is_empty());
+  let exhausted=json!({"quota":{"known":true,"ready":false},"compatibility":{"verified":true}});
+  let notices=planner.plan(Some(&exhausted),&ready,&[],None);
+  assert_eq!(notices.len(),1);assert_eq!(notices[0].kind,"quotaRecovered");
+ }
 }

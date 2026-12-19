@@ -28,7 +28,8 @@ export class StateStore {
 }
 
 export function acquireLock(directory,{isOwnerAlive}={}) {
-  fs.mkdirSync(directory, { recursive: true });
+  fs.mkdirSync(directory, { recursive: true, mode:0o700 });
+  if(process.platform==='darwin'){const stat=fs.lstatSync(directory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o077)!==0)throw new Error('lock-private-directory-required');}
   const file = path.join(directory, 'daemon.lock');
   const token = randomUUID();
   const claim = () => {

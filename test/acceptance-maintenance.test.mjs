@@ -180,7 +180,7 @@ test('offline recovery requires confirmation, owns an exclusive synthetic mainte
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ccc-offline-recovery-acceptance-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const stateDirectory = path.join(directory, 'synthetic-state'), ownerDirectory = path.join(directory, 'synthetic-owner');
-  fs.mkdirSync(stateDirectory, { recursive: true }); fs.mkdirSync(ownerDirectory, { recursive: true });
+  fs.mkdirSync(stateDirectory, { recursive: true, mode:0o700 }); fs.mkdirSync(ownerDirectory, { recursive: true, mode:0o700 });
   const file = path.join(stateDirectory, 'control-center.sqlite'), backupFile = path.join(directory, 'known-good.sqlite');
   const seed = new SqliteStore(file);
   seed.setSetting('core-settings', { autoResume: true, recoveryPollSeconds: 10 });
@@ -236,7 +236,7 @@ test('Core recovery-review fence blocks automatic enablement and manual Resume u
   };
   store.setSetting('core-settings', { autoResume: false, recoveryPollSeconds: 10, historySampleSeconds: 60, maxConcurrentResumes: 1, reservePercent: 10, maxRetries: 3, cooldownSeconds: 30 });
   store.setSetting('database-recovery', { requiresReview: true, ledgerCompleteness: 'Unknown until reviewed' });
-  const core = new ControlCenterCore({ adapter, store, settings: { autoResume: false }, execute: true, now: () => Date.UTC(2026, 0, 1) });
+  const core = new ControlCenterCore({ platform:'win32', adapter, store, settings: { autoResume: false }, execute: true, now: () => Date.UTC(2026, 0, 1) });
   t.after(async () => { await core.close(); store.close(); fs.rmSync(directory, { recursive: true, force: true }); });
   core.engine.state.records[threadId] = { threadId, failureTurnId: '10000000-0000-4000-8000-000000000041', phase: 'waitingQuota', kind: 'ordinary', failedAt: Date.UTC(2026, 0, 1) };
   core.engine.save();
