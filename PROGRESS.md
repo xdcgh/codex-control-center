@@ -1,5 +1,9 @@
 # Progress
 
+## macOS public preview 1 — 2026-12-27
+
+[Apple Silicon download and first-launch guidance](https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1) · [validation and limitations](docs/macos.md). Read-only project activity uses fresh session lifecycle events and independent writer checks. A stale broker endpoint can be reclaimed under an exclusive lock after ownership and connection checks. The tested recovery version allowlist is unchanged. This is an ad-hoc signed preview; the natural quota cycle is not verified.
+
 ## macOS compatibility checkpoint — 2026-12-19
 
 The arm64 INTERNAL app now runs with bundled Node and a per-user Unix broker. Both ZIP and DMG copies were checked locally. Menu and lifecycle checks, results and remaining blockers are recorded in [macOS evidence](docs/macos.md). The Mac queue path reached a new turn in each of two dedicated original Desktop conversations (ordinary and Goal), twice per conversation. Quota triggers were simulated. The old Windows IPC transport remains unverified on Mac, and no public Mac release has been created. The Windows release below is unchanged.

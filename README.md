@@ -6,16 +6,24 @@
 
 <p>
   <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0%20preview-66dbc3?style=flat-square&amp;labelColor=18232c" alt="v0.1.0 预览版" /></a>
+  <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-9aaec0?style=flat-square&amp;labelColor=18232c" alt="macOS Apple Silicon" /></a>
   <a href="docs/build.md"><img src="https://img.shields.io/badge/Windows-x64-9aaec0?style=flat-square&amp;labelColor=18232c" alt="Windows x64" /></a>
   <a href="https://github.com/xdcgh/codex-control-center/actions/workflows/ci.yml"><img src="https://github.com/xdcgh/codex-control-center/actions/workflows/ci.yml/badge.svg?branch=codex%2Fcontrol-center" alt="Core validation 工作流状态" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/UI-zh--CN%20%2F%20en-66dbc3?style=flat-square&amp;labelColor=18232c" alt="简体中文与英文界面" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-9aaec0?style=flat-square&amp;labelColor=18232c" alt="MIT 许可证" /></a>
 </p>
 
-<p><strong>一个本地优先的 Windows 控制中心，管理 Codex 额度、任务与观测数据。</strong></p>
+<p><strong>在 Windows 和 Mac 上查看 Codex 额度、任务和用量统计，数据保存在本机。</strong></p>
 
 <p>
-  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0/Codex-Control-Center_0.1.0_x64-setup.exe"><strong>下载安装包</strong></a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/Codex-Control-Center_0.1.0_macos-arm64.dmg"><strong>Mac DMG · Apple Silicon</strong></a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/Codex-Control-Center_0.1.0_macos-arm64.app.zip"><strong>Mac ZIP</strong></a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/SHA256SUMS.txt">Mac 校验文件</a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1">首次打开与版本说明</a>
+</p>
+
+<p>
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0/Codex-Control-Center_0.1.0_x64-setup.exe"><strong>Windows 安装包</strong></a> ·
   <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0/Codex-Control-Center_0.1.0_windows-x64-portable.zip"><strong>便携 ZIP</strong></a> ·
   <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0/SHA256SUMS.txt">SHA256 校验</a> ·
   <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0">发布说明</a>
@@ -25,7 +33,7 @@
 
 </div>
 
-**macOS 内部开发版：** [Apple Silicon 构建与验证记录](docs/macos.md)。可在本机查看额度、最近会话和统计。已在指定桌面版本验证普通会话和 Goal 的队列续跑，默认关闭。未发布 Mac 预览版。
+**Mac 预览版**：仅支持 Apple Silicon。下载 DMG，拖至「应用程序」后启动。应用为临时签名，未经 Apple 公证；首次打开可能被拦截，请先核对校验值并阅读[安装说明](https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1)。项目活动支持只读查看，自动恢复默认关闭，仅限已验证的 Codex 版本。
 
 ## 实际界面
 
@@ -52,7 +60,7 @@
 
 > API 等价费用不是 Codex 订阅账单。未知版本保持只读；缺失数据保持“部分可用”或“不可用”。
 
-## 三步开始
+## Windows 三步开始
 
 1. **下载与校验** — 从上方选择 Windows x64 安装包或便携 ZIP，使用 `SHA256SUMS.txt` 核对文件。
 2. **安装或解压** — 运行安装包；便携版解压完整目录后启动其中的应用。运行版已附带 Node，无需安装开发工具链。

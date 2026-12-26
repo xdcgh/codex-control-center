@@ -34,7 +34,9 @@ async function loadComponent() {
   fs.writeFileSync(path.join(dir, 'account.mjs'), account);
   fs.writeFileSync(path.join(dir, 'mac-catalog.mjs'), withExplicitExtension(await compile('ui/src/MacSessionCatalog.tsx', 'MacSessionCatalog.tsx'), 'i18n'));
   fs.writeFileSync(path.join(dir, 'mac-recovery.mjs'), withExplicitExtension(await compile('ui/src/MacRecovery.tsx', 'MacRecovery.tsx'), 'i18n'));
+  fs.writeFileSync(path.join(dir, 'mac-activity.mjs'), withExplicitExtension(await compile('ui/src/MacActivity.tsx', 'MacActivity.tsx'), 'i18n'));
   return {
+    macActivity: await import(pathToFileURL(path.join(dir, 'mac-activity.mjs'))),
     macRecovery: await import(pathToFileURL(path.join(dir, 'mac-recovery.mjs'))),
     macCatalog: await import(pathToFileURL(path.join(dir, 'mac-catalog.mjs'))),
     module: await import(pathToFileURL(path.join(dir, 'comparison.mjs'))),
@@ -221,5 +223,22 @@ test('macOS recovery separates queue confirmation from continuation with truthfu
   loaded.i18n.setLocalePreferences({language:'en'});
   const unavailable=renderToStaticMarkup(React.createElement(loaded.macRecovery.MacRecovery,{state:{...state,available:false,tracked:undefined},onEnabled:()=>{}}));
   assert.match(unavailable,/disabled=""/);assert.match(unavailable,/Tracked tasks <b>Unavailable/);
+ }finally{loaded.close();}
+});
+
+test('Mac activity remains private, partial and expiry-aware without session controls',async()=>{
+ const loaded=await loadComponent();try{
+  loaded.i18n.setLocalePreferences({language:'en'});
+  const now=1700000000000;
+  const activity={status:'partial',observedAt:now,items:[{threadId:'secret-id',project:'private-project',title:'secret-title',modelId:null,startedAt:now-60000,updatedAt:now,status:'running'}]};
+  const render=(privacy,time=now)=>renderToStaticMarkup(React.createElement(loaded.macActivity.default,{activity,privacy,now:time}));
+  const html=render(true);assert.match(html,/Project 1/);assert.match(html,/Partial activity coverage/);assert.match(html,/Observed running/);assert.doesNotMatch(html,/secret-id|private-project|secret-title|<button|<input/);
+  assert.match(render(false),/private-project/);
+  const mini=renderToStaticMarkup(React.createElement(loaded.macActivity.default,{activity,privacy:true,now,mini:true}));
+  assert.doesNotMatch(mini,/<section|<article|<h2|secret-title/);assert.match(mini,/Observed running/);
+  assert.deepEqual(loaded.macActivity.observedCounts(activity,now),{running:1});
+  assert.deepEqual(loaded.macActivity.observedCounts(activity,now+46000),{running:undefined});
+  const expired=render(true,now+46000);assert.match(expired,/Observation expired/);assert.doesNotMatch(expired,/Observed running/);
+  loaded.i18n.setLocalePreferences({language:'zh-CN'});assert.match(render(true),/项目名已隐藏/);
  }finally{loaded.close();}
 });

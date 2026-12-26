@@ -847,3 +847,16 @@ td small {
 fieldset.recovery-controls { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
 fieldset.panel.recovery-controls { padding: 24px; }
 .recovery-controls:disabled button, .recovery-controls:disabled input, .recovery-controls:disabled select { opacity: .55; cursor: not-allowed; }
+.mac-activity { min-width: 0; }
+.mac-project .thread-main { min-width: 0; }
+.mac-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.mac-privacy-hint { border-inline-start: 3px solid currentColor; padding-inline-start: 10px; font-size: 12px; }
+.mac-mini { font-size: 11px; min-width: 0; line-height: 1.35; }
+.mac-mini p { margin: 3px 0 0; }
+.mac-activity > .caption { margin-block: 5px; }
+
+.mac-activity-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mac-activity-summary .caption { margin: 0; }
+.mac-activity .mac-project { display: flex; min-width: 0; }
+.mac-project .thread-main { flex: 1; }
+.mac-activity h3 { margin: 0 0 .35em; }

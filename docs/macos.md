@@ -1,14 +1,23 @@
-# Apple Silicon 内部开发版
+# Apple Silicon 预览版 1
 
-此版本仅供本地验证，未公开发布。Mac 端可以查看额度和重置时间、最近会话、Token 用量、API 等价费用、性能及诊断。在已验证的桌面版本上，可在「设置 → macOS 自动恢复」手动启用队列续跑。手动强制续跑仍禁用。最近会话只显示本地目录中的元数据，不代表任务正在执行或等待额度。
+[下载 DMG、ZIP 与校验文件](https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1) · 仅适用于 Apple Silicon。Mac 端可以查看额度和重置时间、最近会话、Token 用量、API 等价费用、性能及诊断。在已验证的桌面版本上，可在「设置 → macOS 自动恢复」手动启用队列续跑。手动强制续跑仍禁用。最近会话只显示本地目录中的元数据，不代表任务正在执行或等待额度。
 
 ## 使用方式
 
-1. 打开已登录的 Codex 桌面应用，再启动控制中心。开发版采用临时签名，未公证。解压 ZIP 或从 DMG 将应用复制到本地再启动。不要在同步文件夹中直接签名；文件提供程序可能在签名后追加 Finder 元数据。
+1. 打开已登录的 Codex 桌面应用，再启动控制中心。本预览版采用临时签名，未公证。解压 ZIP 或从 DMG 将应用复制到本地再启动。不要在同步文件夹中直接签名；文件提供程序可能在签名后追加 Finder 元数据。
 2. 首次启动默认开启隐私遮挡、关闭通知。通过设置管理中英文、悬浮窗和通知。登录启动需要用户选择；测试不会主动开启。只报告周额度的账户，5 小时窗口会标为不可用。
 3. 点击红色关闭按钮隐藏主窗口，后台和菜单栏继续运行。选择「退出界面（保留后台服务）」会停止通知并留下后台。重新打开应用会连接同一个后台。按 ⌘Q 或选择完整退出，会等待自有后台释放锁，不关闭 Codex 桌面应用。
 
 应用状态位于当前用户的 `~/.codex-control-center`。分析结果仅在本地保存。若已有实例无法确认，应用拒绝启动第二个后台。不要删除锁文件或直接修改数据库来排除故障。
+
+### 首次启动与活动显示
+
+- 跨设备传输请直接使用原始 DMG 或 ZIP，在目标 Mac 上安装。直接同步解压后的应用目录可能丢失主程序和 Node 的执行权限，也可能附加影响签名检查的 Finder 元数据。
+- 下载后先对比发布页的 SHA-256。仅在确认来源、校验值和风险后，如系统提示无法验证开发者，可参照 [Apple 官方说明](https://support.apple.com/zh-cn/102445)在「隐私与安全性」中选择针对该应用的「仍要打开」。不要关闭 Gatekeeper；如果系统报告恶意软件或文件损坏，请停止并核对来源。
+- 「项目活动」与自动恢复相互独立。只读工作线程核对桌面主服务、写锁与轮次开始/结束事件，每 10 秒尝试刷新；只查看本地用户主会话。它不使用另一个 app-server 的 `notLoaded` 推测状态，不写入 Codex，也不向自动恢复提供触发信号。
+- 最多检查 512 个锁条目中的 24 个近期主会话，每个文件倒读至多 16 MiB。开始记录缺失、归属不明或证据不全时提示覆盖不足；超过 3 分钟没有新事件的开放轮次显示「状态未知」，超过 45 秒未刷新时不沿用活动计数。它不是精确的全局运行清单。
+- 隐私模式默认用编号替代名称。点「关闭隐私模式并显示名称」可在本机显示目录名和会话标题。若没有绑定项目，则使用会话标题。关闭隐私模式也会影响应用其他页面。
+- 异常退出后，只有在持有独占锁、确认套接字拒绝连接且二次核对属主、类型、权限及文件身份一致时，后台才重新建立自己的本地连接。不会抢占运行中的服务。
 
 ## 原会话自动恢复
 
@@ -40,7 +49,15 @@ npm run verify:mac:internal -- "$out"
 
 原生测试需要先完全退出控制中心，测试不会覆盖现有服务。输出目录必须尚不存在。手动工作流 `.github/workflows/macos.yml` 只验证，不上传产物或创建 Release。
 
-## 2026-12-19 · 内部构建验收
+## 2026-12-27 · macOS 预览版验收
+
+本次保留原有队列写入限制，仅修复控制中心自身连接和只读活动显示。应用版本为 0.1.0，Mac 发布标签为 `v0.1.0-macos.1`。下方 12 月 19 日的测试是基线，不能当成本次又发出了续跑指令。
+
+- Node 24.21.0：262 项，256 项通过、6 项跳过、0 失败。本次未占用正在验收的全局服务地址运行独立原生进程夹具。Rust：13/13 通过，含拒绝活跃端点、链接和权限异常端点的测试。
+- 实机：在 macOS 27.4、Desktop 26.1218.51550 下，本地安装版从已退出进程遗留的通信端点恢复，真实额度、最近会话与活动主任务读取通过。此版本只读，不放开队列续跑。
+- 新的 DMG 只读挂载、ZIP 解压、签名、内嵌 Node、目录内容一致性与来源审查通过。公开资产只重命名同一批候选包并重新生成校验清单，不重新签名。构建脚本的 INTERNAL 标识表示产物本身不会触发公开发布，发布审批与复核单独执行。
+
+## 2026-12-19 · 早期构建验收
 
 | 范围 | 实测结果 |
 | --- | --- |
@@ -59,7 +76,7 @@ npm run verify:mac:internal -- "$out"
 - Goal：仅对专用测试目标模拟 `usageLimited`，验证激活时身份、原预算及已用量不变。新轮次完成后核对了目标自身的 `complete` 结果；目标在完成后被清理不能单独作为证据。
 - 调度测试使用候选包中的后台代码和原生助手。测试会话由应用创建，生产规则不自动纳入该类会话，隔离驱动只把这两条已获准的会话作为输入，并使用无副作用的固定回复。测试驱动和模拟触发器没有打进应用。
 - 第二次 Goal 实测发现，独立读取者在原窗口仍运行时可能暂报 `interrupted`。终态判定已增加结束时间要求，另以新包只读复核原消息和完成轮次，并加回归测试。没有为重验额外发送消息。
-- 以上不等于自然耗尽到重置的全周期，也不等于通过正式的用户主会话筛选在自然故障中完成无人值守验收。正式发布需要单独确认，未执行创建标签、公开发布或 Apple 公证。
+- 以上不等于自然耗尽到重置的全周期，也不等于通过正式的用户主会话筛选在自然故障中完成无人值守验收。该证据用于预览版，不代表稳定版、全自动自然周期或 Apple 公证已通过。
 
 ### Node 构建路径
 
@@ -82,4 +99,4 @@ npm run --silent doctor:mac
 
 ## Evidence summary
 
-The Apple Silicon internal candidate uses an opt-in queue transport on the pinned Desktop/CLI pair. Two dedicated chats each received two correlated continuations through their original owner. The Goal evidence includes completed status and unchanged identity and budget at activation. The trigger and the selection of the dedicated fixtures were controlled by an isolated driver, not a natural quota outage. The final package was checked with a read-only replay and a launch from the DMG; the account-wide switch was left off. No public release was made.
+The Apple Silicon preview uses an opt-in queue transport on the pinned Desktop/CLI pair. Two dedicated chats each received two correlated continuations through their original owner. The Goal evidence includes completed status and unchanged identity and budget at activation. The trigger and the selection of the dedicated fixtures were controlled by an isolated driver, not a natural quota outage. The original queue candidate was checked with a read-only replay and a launch from the DMG. The public preview adds independent, read-only activity observations and stale broker recovery. It is ad-hoc signed, not notarized, and does not enable automatic recovery by default.

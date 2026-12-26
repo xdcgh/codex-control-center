@@ -13,6 +13,7 @@ import "./style.css";
 import { quotaMetrics } from './quota-metrics.mjs';
 import PricingSettings from './PricingSettings';
 import ThreadDetails, {ActivityStatus,type Activity,type CurrentGoal} from './ThreadDetails';
+import MacActivity,{observedCounts,type MacActivityState} from './MacActivity';
 import {MacRecovery,type MacRecoveryState} from './MacRecovery';
 import MacSessionCatalog, {type MacCatalog} from './MacSessionCatalog';
 import AccountActivity from './AccountActivity';
@@ -60,6 +61,7 @@ type Task = {
 type Snapshot = {
   observationOnly?: boolean;
   macCatalog?: MacCatalog;
+  macActivity?: MacActivityState;
   macRecovery?: MacRecoveryState;
   mode: string;
   settings: {
@@ -221,12 +223,13 @@ function App() {
   const quota = (minutes: number) =>
     s?.quota?.windows?.find((w) => w.durationMinutes === minutes);
   const sessionUnavailable = platformState(s, platform).unavailable;
-  const running = sessionUnavailable ? undefined : s?.tasks.filter(
+  const macCounts=observedCounts(s?.macActivity,now);
+  const running = isMacOS ? macCounts.running : sessionUnavailable ? undefined : s?.tasks.filter(
     (t) =>
       t.phase === "watching" &&
       ["running", "continuation-accepted"].includes(t.reason),
   ).length;
-  const waiting = sessionUnavailable ? undefined : s?.tasks.filter((t) => t.phase === "waitingQuota").length;
+  const waiting = isMacOS ? (s?.macRecovery?.available && s.macRecovery.enabled ? s.macRecovery.waiting : undefined) : sessionUnavailable ? undefined : s?.tasks.filter((t) => t.phase === "waitingQuota").length;
   const open = (label: string) => invoke("show_window", { label });
   if (small)
     return (
@@ -260,16 +263,16 @@ function App() {
               label={minutes === 300 ? "5h" : "7d"}
             />
           ))}
-          {sessionUnavailable && <p className="caption" role="status">{t("Original session state unavailable")}</p>}
-          <div className="mini-counts">
+          {isMacOS && <MacActivity activity={s?.macActivity} privacy={prefs?.privacy??true} now={now} mini/>}
+          {!isMacOS && <div className="mini-counts">
             <span>
               <b>{number(running)}</b> {t("Running")}
             </span>
             <span>
               <b>{number(waiting)}</b> {t("Waiting")}
             </span>
-          </div>
-          <p className="caption ellipsis">{(!sessionUnavailable ? s?.tasks.find(t=>t.phase==='watching')?.modelId : null)??t("Model unavailable")} {t("· Turn output: Unavailable")}</p>
+          </div>}
+          {!isMacOS && <p className="caption ellipsis">{(!sessionUnavailable ? s?.tasks.find(t=>t.phase==='watching')?.modelId : null)??t("Model unavailable")} {t("· Turn output: Unavailable")}</p>}
           {prefs?.widgetExpanded || view === "compact" ? (
             <>
               <p className="caption">
@@ -404,7 +407,7 @@ function App() {
             </span>
           </div>
           {error && <div className="banner error">{errorText(error)}</div>}
-          {isMacOS && !s?.macRecovery?.available && !recoveryAllowed(s) && <div className="banner warning" role="status">{t("macOS internal preview: read-only monitoring. Automatic and manual recovery are unavailable until original-owner continuation is verified. Local preferences and statistics remain available.")}</div>}
+
           {!isMacOS && s?.compatibility && !s.compatibility.verified && (
             <div className="banner warning">
               {t("Compatibility not verified. Quota monitoring continues; automatic recovery is in safe mode.")}
@@ -427,24 +430,24 @@ function App() {
                 <Metric
                   label={t("Running threads")}
                   value={number(running)}
-                  note={t(sessionUnavailable ? "Original session state unavailable" : "Observed in Codex Desktop")}
+                  note={t(isMacOS ? (s?.macActivity?.status==="partial"?"Partial coverage":"Read-only observations, not guaranteed real-time status.") : sessionUnavailable ? "Original session state unavailable" : "Observed in Codex Desktop")}
                 />
                 <Metric
                   label={t("Waiting for quota")}
                   value={number(waiting)}
-                  note={t("Next check in {seconds}s",{seconds:s?numberText(Math.max(0,Math.ceil((s.nextQuotaPollAt-now)/1000))):"—"})}
+                  note={isMacOS ? t("Only tracked recovery requests") : t("Next check in {seconds}s",{seconds:s?numberText(Math.max(0,Math.ceil((s.nextQuotaPollAt-now)/1000))):"—"})}
                 />
                 <Metric
                   label={t("Recovery engine")}
                   value={
-                    s?.settings.autoResume
+                    (isMacOS && !s?.macRecovery?.available) ? t("Read-only") : s?.settings.autoResume
                       ? t("Enabled")
                       : s
                         ? t("Paused")
                         : t("Unavailable")
                   }
                   note={
-                    s?.mode === "execute" || s?.macRecovery?.available
+                    isMacOS && !s?.macRecovery?.available ? t("Desktop version not verified") : s?.mode === "execute" || s?.macRecovery?.available
                       ? t("Fresh state checked before every resume")
                       : t("Read-only observation mode")
                   }
@@ -461,18 +464,18 @@ function App() {
               </div>
               <section className="panel">
                 <div className="panel-heading">
-                  <h2>{t("Active work")}</h2>
+                  <h2>{t(isMacOS ? "Observed project activity" : "Active work")}</h2>
                   <button onClick={() => setPage("Threads")}>
                     {t("All threads →")}
                   </button>
                 </div>
-                <ThreadList
+                {isMacOS ? <MacActivity activity={s?.macActivity} privacy={prefs?.privacy??true} now={now} compact heading={false} onPrivacy={()=>void preference({privacy:!prefs?.privacy})}/> : <ThreadList
                   tasks={s?.tasks ?? []}
                   prefs={prefs}
                   s={s}
                   action={action}
                   compact
-                />
+                />}
               </section>
               <div className="version-strip">
                 <span>
@@ -482,7 +485,7 @@ function App() {
                   Desktop {s?.compatibility.desktopVersion ?? t("Unavailable")}
                 </span>
                 <span>
-                  {s?.macRecovery?.available ? t("Mac queue · verified build") : display(s?.compatibility.status ?? t("Compatibility not checked"))}
+                  {s?.macRecovery?.available ? t("Mac queue · verified build") : isMacOS ? t("Desktop version not verified") : display(s?.compatibility.status ?? t("Compatibility not checked"))}
                 </span>
               </div>
             </>
@@ -653,9 +656,8 @@ function ThreadList({
   action: (fn: () => Promise<unknown>) => Promise<void>;
   compact?: boolean;
 }) {
-  if (platformState(s, platform).unavailable) return compact
-    ? <div className="empty" role="status"><h3>{t("Original session state unavailable")}</h3><p>{t("Original-owner live task coverage is unavailable. Local statistics and account quota remain available; cached tasks are not live status.")}</p></div>
-    : <MacSessionCatalog catalog={s?.macCatalog} privacy={prefs?.privacy??true}/>;
+  if (isMacOS) return <><MacActivity activity={s?.macActivity} privacy={prefs?.privacy??true} now={Date.now()} compact={compact}/>{!compact&&<MacSessionCatalog catalog={s?.macCatalog} privacy={prefs?.privacy??true}/>}</>;
+
   const displayed=(compact?tasks.filter(task=>task.phase!=='inactive'):[...tasks]).sort((a,b)=>{const order=['watching','dispatching','waitingQuota','needsUser','needsAttention','inactive'];return order.indexOf(a.phase)-order.indexOf(b.phase)||(b.lastActivityAt??0)-(a.lastActivityAt??0);});
   if (!displayed.length)
     return (

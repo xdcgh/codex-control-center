@@ -72,7 +72,6 @@ export async function startBroker({stateDirectory,route,timeoutMs=10000,nativeBi
 }
 
 async function startNativeBroker({nativeBin,pipe,token,descriptorPath,route,onFatal}) {
- if(process.platform==='darwin'&&fs.existsSync(pipe))throw new Error('native-broker-endpoint-exists-no-stale-proof');
  if(!['win32','darwin'].includes(process.platform)||!path.isAbsolute(nativeBin)||!fs.existsSync(nativeBin))throw new Error('native-broker-helper-unavailable');
  const child=spawn(nativeBin,['--pipe-broker-helper'],{windowsHide:true,stdio:['pipe','pipe','ignore']});
  let buffer='',closed=false,ready=false;

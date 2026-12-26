@@ -2,6 +2,7 @@ import { configureNetwork } from './core/network.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { Worker } from 'node:worker_threads';
 import { MacQueueTransport } from './adapters/mac-queue.mjs';
 import { CodexAdapter } from './adapters/codex.mjs';
 import { SqliteStore } from './persistence/sqlite.mjs';
@@ -21,7 +22,7 @@ configureNetwork();
 const args = process.argv.slice(2), command = args[0] ?? 'doctor';
 const argument = key => { const i = args.indexOf(key); return i < 0 ? null : args[i+1]; };
 const output = value => process.stdout.write(JSON.stringify(value)+'\n');
-let store, adapter, core, release, ownerRelease, quotaTimer, broker,observability;
+let store, adapter, core, release, ownerRelease, quotaTimer, broker,observability,activityWorker;
 try {
   const profileRoot=path.dirname(resolveOwnerAnchor());
   const bindingFile=path.join(profileRoot,'config-binding.json');
@@ -67,6 +68,11 @@ try {
       broker=await startBroker({stateDirectory:config.stateDirectory,route,nativeBin,onFatal:finish,production:true});
       if(process.platform==='darwin' && command==='run' && process.env.CODEX_CONTROL_CENTER_BROKER_HELPER) {
         core.attachMacRecovery(new MacQueueTransport(config,nativeBin));
+        activityWorker=new Worker(new URL('./core/mac-activity-worker.mjs',import.meta.url),{
+          workerData:{codexHome:config.codexHome,helper:nativeBin},
+        });
+        activityWorker.on('message',activity=>{core.macActivity=activity;});
+        activityWorker.on('error',()=>{core.macActivity={status:'unavailable',observedAt:Date.now(),items:[]};});
       }
       // Quota checks continue independently while slow desktop thread reads are pending.
       quotaTimer=setInterval(()=>{ void core.pollQuota().catch(error=>output({method:'quota/error',params:{reason:error.message}})); },250);
@@ -92,4 +98,4 @@ try {
   } else throw new Error('usage: doctor | status | history | run | sidecar --config FILE [--execute]');
   }
 } catch (error) { output({ ok:false,error:error.message }); process.exitCode=1; }
-finally { if(quotaTimer)clearInterval(quotaTimer);if(broker)await broker.close();if(observability)await observability.close(); if (core) await core.close(); else if (adapter) await adapter.close(); store?.close(); release?.(); ownerRelease?.(); }
+finally { if(quotaTimer)clearInterval(quotaTimer);if(activityWorker)await activityWorker.terminate();if(broker)await broker.close();if(observability)await observability.close(); if (core) await core.close(); else if (adapter) await adapter.close(); store?.close(); release?.(); ownerRelease?.(); }

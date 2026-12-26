@@ -67,7 +67,7 @@ try{
  run('/usr/bin/codesign',['--verify','--deep','--strict',appCopy]);
  fs.symlinkSync('/Applications',path.join(imageRoot,'Applications'));
  const dmg=path.join(output,'Codex-Control-Center-INTERNAL.dmg');
- run('/usr/bin/hdiutil',['create','-volname','Codex Control Center INTERNAL','-srcfolder',imageRoot,'-format','UDZO',dmg]);
+ run('/usr/bin/hdiutil',['create','-volname','Codex Control Center','-srcfolder',imageRoot,'-format','UDZO',dmg]);
  run('/usr/bin/hdiutil',['verify',dmg]);
  const artifacts=[zip,dmg].map(file=>({name:path.basename(file),sha256:sha(file),bytes:fs.statSync(file).size}));
  fs.writeFileSync(path.join(output,'manifest-INTERNAL.json'),JSON.stringify({internal:true,published:false,signature:'ad-hoc',notarized:false,nodeVersion:sourceManifest.nodeVersion,referenceNodeSha256:sourceManifest.nodeSha256,normalizedNodeSha256:normalized[0],signedNodeSha256:sha(node),mainSha256:sha(path.join(copied,'Contents','MacOS',executable)),artifacts},null,2)+'\n');

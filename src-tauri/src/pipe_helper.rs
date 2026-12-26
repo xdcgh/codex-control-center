@@ -69,7 +69,7 @@ async fn server()->Result<(),()> {
  let m=lock.metadata().map_err(|_|())?;
  if !m.is_file()||m.uid()!=uid||m.mode()&0o777!=0o600{return Err(());}
  if unsafe{libc::flock(lock.as_raw_fd(),libc::LOCK_EX|libc::LOCK_NB)}!=0{return Err(());}
- // Without an independently proven stale owner, never remove an existing socket.
+ prepare_mac_socket(std::path::Path::new(&pipe),&lock,uid).map_err(|_|())?;
  struct SocketGuard(String,u64);
  impl Drop for SocketGuard {fn drop(&mut self){if let Ok(m)=std::fs::symlink_metadata(&self.0){if m.ino()==self.1{let _=std::fs::remove_file(&self.0);}}}}
  let listener=UnixListener::bind(&pipe).map_err(|_|())?;
@@ -110,3 +110,45 @@ async fn server()->Result<(),()> {
 
 #[cfg(not(any(windows,target_os="macos")))]
 async fn server()->Result<(),()>{Err(())}
+
+// Caller holds the global owner flock for the complete listener lifetime.
+#[cfg(target_os="macos")]
+fn prepare_mac_socket(path:&std::path::Path,lock:&std::fs::File,uid:u32)->std::io::Result<()> {
+ use std::os::{fd::AsRawFd,unix::fs::{MetadataExt,FileTypeExt}};
+ use std::io::{Error,ErrorKind};
+ let denied=||Error::new(ErrorKind::PermissionDenied,"broker-endpoint-untrusted-or-active");
+ // Reassert ownership rather than accepting a caller's claim of exclusivity.
+ if unsafe{libc::flock(lock.as_raw_fd(),libc::LOCK_EX|libc::LOCK_NB)}!=0{return Err(denied());}
+ let before=match std::fs::symlink_metadata(path){Ok(m)=>m,Err(e) if e.kind()==ErrorKind::NotFound=>return Ok(()),Err(e)=>return Err(e)};
+ let trusted=|m:&std::fs::Metadata|m.file_type().is_socket()&&m.uid()==uid&&m.mode()&0o777==0o600;
+ if !trusted(&before){return Err(denied());}
+ match std::os::unix::net::UnixStream::connect(path){
+   Err(e) if e.kind()==ErrorKind::ConnectionRefused=>(),
+   _=>return Err(denied()),
+ }
+ let after=std::fs::symlink_metadata(path)?;
+ if !trusted(&after)||before.dev()!=after.dev()||before.ino()!=after.ino(){return Err(denied());}
+ std::fs::remove_file(path)
+}
+
+#[cfg(all(test,target_os="macos"))]
+mod mac_socket_tests {
+ use super::prepare_mac_socket;
+ use std::os::unix::fs::{PermissionsExt,OpenOptionsExt};
+ #[test]
+ fn stale_active_and_untrusted_endpoints(){
+  let dir=std::path::Path::new("/tmp").join(format!("ccc-stale-fixture-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+  std::fs::create_dir(&dir).unwrap();std::fs::set_permissions(&dir,std::fs::Permissions::from_mode(0o700)).unwrap();
+  let socket=dir.join("owner.sock");let lock=std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(dir.join("owner.lock")).unwrap();
+  let uid=unsafe{libc::geteuid()};
+  let listener=std::os::unix::net::UnixListener::bind(&socket).unwrap();
+  std::fs::set_permissions(&socket,std::fs::Permissions::from_mode(0o600)).unwrap();
+  assert!(prepare_mac_socket(&socket,&lock,uid).is_err());assert!(socket.exists());
+  drop(listener);prepare_mac_socket(&socket,&lock,uid).unwrap();assert!(!socket.exists());
+  std::fs::write(&socket,b"not a socket").unwrap();assert!(prepare_mac_socket(&socket,&lock,uid).is_err());std::fs::remove_file(&socket).unwrap();
+  std::os::unix::fs::symlink(dir.join("absent"),&socket).unwrap();assert!(prepare_mac_socket(&socket,&lock,uid).is_err());std::fs::remove_file(&socket).unwrap();
+  let listener=std::os::unix::net::UnixListener::bind(&socket).unwrap();drop(listener);
+  std::fs::set_permissions(&socket,std::fs::Permissions::from_mode(0o666)).unwrap();assert!(prepare_mac_socket(&socket,&lock,uid).is_err());
+  std::fs::remove_dir_all(dir).unwrap();
+ }
+}
