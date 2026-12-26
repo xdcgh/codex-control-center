@@ -6,13 +6,21 @@
 
 <p>
   <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0%20preview-66dbc3?style=flat-square&amp;labelColor=18232c" alt="v0.1.0 preview release" /></a>
+  <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-9aaec0?style=flat-square&amp;labelColor=18232c" alt="macOS Apple Silicon" /></a>
   <a href="docs/build.md"><img src="https://img.shields.io/badge/Windows-x64-9aaec0?style=flat-square&amp;labelColor=18232c" alt="Windows x64" /></a>
   <a href="https://github.com/xdcgh/codex-control-center/actions/workflows/ci.yml"><img src="https://github.com/xdcgh/codex-control-center/actions/workflows/ci.yml/badge.svg?branch=codex%2Fcontrol-center" alt="Core validation workflow status" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/UI-zh--CN%20%2F%20en-66dbc3?style=flat-square&amp;labelColor=18232c" alt="Simplified Chinese and English interface" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-9aaec0?style=flat-square&amp;labelColor=18232c" alt="MIT license" /></a>
 </p>
 
-<p><strong>A local-first Windows control center for Codex quota, tasks and observations.</strong></p>
+<p><strong>A local-first dashboard for Codex quota, project activity and usage on Windows and Mac.</strong></p>
+
+<p>
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/Codex-Control-Center_0.1.0_macos-arm64.dmg"><strong>Mac DMG · Apple Silicon</strong></a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/Codex-Control-Center_0.1.0_macos-arm64.app.zip"><strong>Mac ZIP</strong></a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0-macos.1/SHA256SUMS.txt">Mac checksums</a> ·
+  <a href="https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1">First launch & release notes</a>
+</p>
 
 <p>
   <a href="https://github.com/xdcgh/codex-control-center/releases/download/v0.1.0/Codex-Control-Center_0.1.0_x64-setup.exe"><strong>Windows installer</strong></a> ·
@@ -24,6 +32,8 @@
 <sub>Unofficial; not affiliated with OpenAI · Application analytics stay on your PC; no application telemetry is sent</sub>
 
 </div>
+
+**Mac preview**: Apple Silicon only. Download the DMG and drag the app to Applications. This ad-hoc build is not Apple-notarized. Verify the checksum and read the [first-launch instructions](https://github.com/xdcgh/codex-control-center/releases/tag/v0.1.0-macos.1) if macOS blocks it. Project activity is read-only. Optional recovery is off by default and restricted to verified Codex builds.
 
 ## The actual app
 
@@ -50,7 +60,7 @@
 
 > API-equivalent estimates are not Codex subscription bills. Unknown versions remain read-only; missing data stays Partial or Unavailable.
 
-## Start in three steps
+## Windows: start in three steps
 
 1. **Download and verify** — Choose the Windows x64 installer or portable ZIP above. Check the file against `SHA256SUMS.txt`.
 2. **Install or extract** — Run the installer, or extract the complete portable folder and launch its app. The runtime includes Node; no development toolchain is needed.
